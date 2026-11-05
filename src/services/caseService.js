@@ -486,12 +486,13 @@ export const caseService = {
       try {
         const backendResp = await apiClient.post('/cases', {
           title: title.trim(),
+          summary: description.trim(),
           description: description.trim(),
           category: categoryKey || category || 'GENERAL_MISCONDUCT',
           priority: priority || 'MEDIUM',
           incidentDate: incidentDate || new Date().toISOString().split('T')[0],
           location: location || 'Campus Main Ground',
-          confidential: Boolean(confidential),
+          confidential: Boolean(isConfidential),
           studentInstitutionalId: student?.rollNo || student?.institutionalId || '22CSE041',
           departmentName: student?.department || department || 'Computer Science & Engineering',
         });
@@ -502,7 +503,7 @@ export const caseService = {
           newCase.id = saved.caseNumber || newCase.id;
         }
       } catch (e) {
-        console.warn('Backend case creation failed, fallback to local', e);
+        console.warn('Backend case creation notice', e);
       }
     }
 
@@ -662,12 +663,14 @@ export const caseService = {
       try {
         const backendResp = await apiClient.post('/cases', {
           title: subject.trim(),
+          summary: description.trim(),
           description: description.trim(),
           category: categoryKey || category || 'FACILITIES_INFRASTRUCTURE',
           priority: resolvedPriority,
           incidentDate: incidentDate || new Date().toISOString().split('T')[0],
           location: location || 'Campus Facilities',
           confidential: Boolean(isAnonymous),
+          anonymous: Boolean(isAnonymous),
           studentInstitutionalId: studentRoll,
           departmentName: deptName,
         });
@@ -678,7 +681,7 @@ export const caseService = {
           newGrievance.id = saved.caseNumber || newGrievance.id;
         }
       } catch (e) {
-        console.warn('Backend grievance creation failed, fallback to local', e);
+        console.warn('Backend grievance creation notice', e);
       }
     }
 
@@ -767,6 +770,17 @@ export const caseService = {
       ],
     };
 
+    if (getAuthToken()) {
+      try {
+        await apiClient.post(`/cases/${caseId}/status`, {
+          status: newStatus,
+          remarks: notes || reason || actionDetails,
+        });
+      } catch (e) {
+        console.warn('Backend verify case notice', e);
+      }
+    }
+
     currentCases[index] = updatedCase;
     saveCases(currentCases);
     return updatedCase;
@@ -837,6 +851,19 @@ export const caseService = {
       ],
     };
 
+    if (getAuthToken()) {
+      try {
+        const targetUserId = assignee.numericId || (!isNaN(Number(assignee.id)) ? Number(assignee.id) : null);
+        if (targetUserId) {
+          await apiClient.post(`/cases/${caseId}/assign`, {
+            assignedToUserId: targetUserId,
+          });
+        }
+      } catch (e) {
+        console.warn('Backend assign case notice', e);
+      }
+    }
+
     currentCases[index] = updatedCase;
     saveCases(currentCases);
     return updatedCase;
@@ -888,6 +915,17 @@ export const caseService = {
         ...(c.activities || []),
       ],
     };
+
+    if (getAuthToken()) {
+      try {
+        await apiClient.post(`/cases/${caseId}/notes`, {
+          content: noteText.trim(),
+          confidential: false,
+        });
+      } catch (e) {
+        console.warn('Backend add note notice', e);
+      }
+    }
 
     currentCases[index] = updatedCase;
     saveCases(currentCases);
@@ -958,6 +996,20 @@ export const caseService = {
         ...(c.activities || []),
       ],
     };
+
+    if (getAuthToken()) {
+      try {
+        await apiClient.post('/hearings', {
+          caseId: caseId,
+          hearingDate: date,
+          venue: venue.trim(),
+          hearingMode: mode === 'Online' ? 'ONLINE' : 'IN_PERSON',
+          remarks: notes || '',
+        });
+      } catch (e) {
+        console.warn('Backend schedule hearing notice', e);
+      }
+    }
 
     currentCases[index] = updatedCase;
     saveCases(currentCases);
@@ -1040,6 +1092,17 @@ export const caseService = {
       ],
     };
 
+    if (getAuthToken()) {
+      try {
+        await apiClient.post(`/cases/${caseId}/responses`, {
+          response: explanationText.trim(),
+          defenseSubmitted: true,
+        });
+      } catch (e) {
+        console.warn('Backend student response notice', e);
+      }
+    }
+
     currentCases[index] = updatedCase;
     saveCases(currentCases);
     return updatedCase;
@@ -1091,6 +1154,17 @@ export const caseService = {
       ],
     };
 
+    if (getAuthToken()) {
+      try {
+        await apiClient.post(`/cases/${caseId}/status`, {
+          status: 'AWAITING_RESPONSE',
+          remarks: details,
+        });
+      } catch (e) {
+        console.warn('Backend request explanation notice', e);
+      }
+    }
+
     currentCases[index] = updatedCase;
     saveCases(currentCases);
     return updatedCase;
@@ -1140,6 +1214,17 @@ export const caseService = {
         ...(c.activities || []),
       ],
     };
+
+    if (getAuthToken()) {
+      try {
+        await apiClient.post(`/cases/${caseId}/status`, {
+          status: newStatus,
+          remarks: reason || `Status updated from ${c.status} to ${newStatus}.`,
+        });
+      } catch (e) {
+        console.warn('Backend update status notice', e);
+      }
+    }
 
     currentCases[index] = updatedCase;
     saveCases(currentCases);

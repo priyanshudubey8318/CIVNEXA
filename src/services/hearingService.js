@@ -64,6 +64,59 @@ export const hearingService = {
     await new Promise((r) => setTimeout(r, 40));
     let items = loadHearings();
 
+    if (getAuthToken()) {
+      try {
+        const resp = await apiClient.get('/hearings', {
+          params: caseId && caseId !== 'ALL' ? { caseId } : undefined,
+        });
+        const remote = resp?.data || resp;
+        if (Array.isArray(remote) && remote.length > 0) {
+          const mapped = remote.map((h) => ({
+            id: h.hearingNumber || String(h.id),
+            numericId: h.id,
+            hearingNumber: h.hearingNumber,
+            caseId: String(h.caseId || ''),
+            caseNumber: h.caseNumber || `CX-${h.caseId || '001'}`,
+            caseTitle: h.caseTitle || 'Proctorial Hearing',
+            studentName: 'Subject Student',
+            studentRoll: 'N/A',
+            date: h.hearingDate,
+            time: h.startTime ? String(h.startTime).substring(0, 5) : '10:00',
+            endTime: h.endTime ? String(h.endTime).substring(0, 5) : '11:00',
+            venue: h.venue,
+            mode: h.hearingMode === 'ONLINE' ? 'Online' : 'In-Person',
+            presidingAuthority: h.presidingAuthorityName || 'Prof. Ananya Sen (Dean of Student Affairs)',
+            committeeMembers: ['Dr. Alok Nath'],
+            status: h.status || 'SCHEDULED',
+            remarks: h.remarks || '',
+            scheduledAt: h.createdAt || new Date().toISOString(),
+            scheduledBy: h.schedulerName || 'Dean of Student Affairs',
+            notices: [
+              {
+                id: `NOT-${h.id}`,
+                recipientType: 'STUDENT',
+                recipientName: 'Subject Student',
+                recipientRoll: 'N/A',
+                status: 'ISSUED',
+                issuedAt: h.createdAt || new Date().toISOString(),
+                venue: h.venue,
+                date: h.hearingDate,
+                time: h.startTime ? String(h.startTime).substring(0, 5) : '10:00',
+                notes: 'Official hearing summons issued by Disciplinary Committee.',
+              },
+            ],
+            minutes: h.minutesDraft ? { notes: h.minutesDraft } : null,
+            outcome: h.outcome || null,
+          }));
+          const remoteRefs = new Set(mapped.map((m) => m.hearingNumber));
+          const localOnly = items.filter((loc) => !remoteRefs.has(loc.hearingNumber) && !remoteRefs.has(loc.id));
+          items = [...mapped, ...localOnly];
+        }
+      } catch (e) {
+        console.warn('Backend getHearings fallback to local', e);
+      }
+    }
+
     // Scoping for students: only hearings concerning their own cases
     if (currentUser && currentUser.role === 'STUDENT') {
       const studentRoll = currentUser.rollNo || '22CSE041';
@@ -113,6 +166,55 @@ export const hearingService = {
 
   getHearingById: async (id) => {
     await new Promise((r) => setTimeout(r, 20));
+
+    if (getAuthToken()) {
+      try {
+        const resp = await apiClient.get(`/hearings/${id}`);
+        const h = resp?.data || resp;
+        if (h && (h.id || h.hearingNumber)) {
+          return {
+            id: h.hearingNumber || String(h.id),
+            numericId: h.id,
+            hearingNumber: h.hearingNumber,
+            caseId: String(h.caseId || ''),
+            caseNumber: h.caseNumber || `CX-${h.caseId || '001'}`,
+            caseTitle: h.caseTitle || 'Proctorial Hearing',
+            studentName: 'Subject Student',
+            studentRoll: 'N/A',
+            date: h.hearingDate,
+            time: h.startTime ? String(h.startTime).substring(0, 5) : '10:00',
+            endTime: h.endTime ? String(h.endTime).substring(0, 5) : '11:00',
+            venue: h.venue,
+            mode: h.hearingMode === 'ONLINE' ? 'Online' : 'In-Person',
+            presidingAuthority: h.presidingAuthorityName || 'Prof. Ananya Sen (Dean of Student Affairs)',
+            committeeMembers: ['Dr. Alok Nath'],
+            status: h.status || 'SCHEDULED',
+            remarks: h.remarks || '',
+            scheduledAt: h.createdAt || new Date().toISOString(),
+            scheduledBy: h.schedulerName || 'Dean of Student Affairs',
+            notices: [
+              {
+                id: `NOT-${h.id}`,
+                recipientType: 'STUDENT',
+                recipientName: 'Subject Student',
+                recipientRoll: 'N/A',
+                status: 'ISSUED',
+                issuedAt: h.createdAt || new Date().toISOString(),
+                venue: h.venue,
+                date: h.hearingDate,
+                time: h.startTime ? String(h.startTime).substring(0, 5) : '10:00',
+                notes: 'Official hearing summons issued by Disciplinary Committee.',
+              },
+            ],
+            minutes: h.minutesDraft ? { notes: h.minutesDraft } : null,
+            outcome: h.outcome || null,
+          };
+        }
+      } catch (e) {
+        console.warn('Backend getHearingById fallback to local', e);
+      }
+    }
+
     const items = loadHearings();
     const found = items.find((h) => h.id === id || h.hearingNumber === id);
     if (!found) {
@@ -278,7 +380,7 @@ export const hearingService = {
     if (getAuthToken()) {
       try {
         const resp = await apiClient.post('/hearings', {
-          caseId: Number(caseId) || 1,
+          caseId: caseId || caseNumber,
           hearingDate: `${date}T${time}:00`,
           venue: venue,
           hearingMode: mode.toUpperCase().replace('-', '_'),
@@ -391,6 +493,19 @@ export const hearingService = {
         notes: `Hearing rescheduled from ${previousDate} ${previousTime} to ${date} ${time}. Reason: ${reason || 'Administrative adjustment'}`,
       },
     ];
+
+    if (getAuthToken()) {
+      try {
+        const targetId = items[index].numericId || hearingId;
+        await apiClient.put(`/hearings/${targetId}`, {
+          venue: venue || items[index].venue,
+          status: 'RESCHEDULED',
+          remarks: `Rescheduled to ${date} at ${time}. Reason: ${reason || 'Administrative adjustment'}`,
+        });
+      } catch (e) {
+        console.warn('Backend hearing rescheduling sync skipped', e);
+      }
+    }
 
     saveHearings(items);
     currentHearings = items;
@@ -529,6 +644,18 @@ export const hearingService = {
       items[index].status = 'AWAITING_MINUTES';
     }
 
+    if (getAuthToken()) {
+      try {
+        const targetId = items[index].numericId || hearingId;
+        await apiClient.put(`/hearings/${targetId}`, {
+          minutesDraft: summary.trim(),
+          status: isDraft ? 'AWAITING_MINUTES' : 'COMPLETED',
+        });
+      } catch (e) {
+        console.warn('Backend hearing minutes sync skipped', e);
+      }
+    }
+
     saveHearings(items);
     currentHearings = items;
 
@@ -571,6 +698,19 @@ export const hearingService = {
     items[index].outcomeRecordedBy = actorName;
     items[index].outcomeRecordedAt = nowIso;
     items[index].status = 'COMPLETED';
+
+    if (getAuthToken()) {
+      try {
+        const targetId = items[index].numericId || hearingId;
+        await apiClient.put(`/hearings/${targetId}`, {
+          outcome: outcome,
+          remarks: notes.trim(),
+          status: 'COMPLETED',
+        });
+      } catch (e) {
+        console.warn('Backend hearing outcome sync skipped', e);
+      }
+    }
 
     saveHearings(items);
     currentHearings = items;

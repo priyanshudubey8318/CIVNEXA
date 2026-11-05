@@ -18,6 +18,7 @@ public class CounselingDTO {
         private Long studentId;
         private String studentRollOrEmail;
         private Long caseId;
+        private String caseNumber;
         private Long counselorId;
 
         @NotBlank
@@ -31,6 +32,23 @@ public class CounselingDTO {
         public void setStudentRollOrEmail(String studentRollOrEmail) { this.studentRollOrEmail = studentRollOrEmail; }
         public Long getCaseId() { return caseId; }
         public void setCaseId(Long caseId) { this.caseId = caseId; }
+        public String getCaseNumber() { return caseNumber; }
+        public void setCaseNumber(String caseNumber) { this.caseNumber = caseNumber; }
+
+        @com.fasterxml.jackson.annotation.JsonSetter("caseId")
+        public void parseCaseId(Object val) {
+            if (val == null) return;
+            if (val instanceof Number n) {
+                this.caseId = n.longValue();
+            } else {
+                String s = val.toString().trim();
+                try {
+                    this.caseId = Long.parseLong(s);
+                } catch (NumberFormatException e) {
+                    this.caseNumber = s;
+                }
+            }
+        }
         public Long getCounselorId() { return counselorId; }
         public void setCounselorId(Long counselorId) { this.counselorId = counselorId; }
         public String getReason() { return reason; }

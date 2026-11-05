@@ -37,7 +37,7 @@ public class AiController {
 
     @PostMapping("/summarize-case/{caseId}")
     public ResponseEntity<ApiResponse<AiDTO.CaseSummaryResponse>> summarizeCase(
-            @PathVariable Long caseId,
+            @PathVariable String caseId,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User caller = principal != null ? principal.getUser() : null;
         AiDTO.CaseSummaryResponse response = aiService.summarizeCase(caseId, caller);

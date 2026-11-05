@@ -27,6 +27,7 @@ import { FileUploader } from '../components/forms/FileUploader';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import caseService from '../services/caseService';
+import adminService from '../services/adminService';
 import { searchStudents, MOCK_STUDENTS } from '../constants/studentDirectory';
 import { CASE_CATEGORIES } from '../constants/caseConfig';
 import AiComplaintClassifier from '../components/ai/AiComplaintClassifier';
@@ -86,14 +87,38 @@ export const CaseCreatePage = () => {
   const activeCategoryObj = CASE_CATEGORIES.find((c) => c.key === categoryKey) || CASE_CATEGORIES[5];
   const availableSubcategories = activeCategoryObj.subcategories || ['General Incident'];
 
-  const handleStudentSearch = (q) => {
+  const handleStudentSearch = async (q) => {
     setStudentSearchQuery(q);
     if (!q || q.trim().length < 2) {
       setSearchResults([]);
       return;
     }
-    const results = searchStudents(q);
-    setSearchResults(results);
+    const local = searchStudents(q);
+    setSearchResults(local);
+    try {
+      const remote = await adminService.searchStudents(q);
+      if (Array.isArray(remote) && remote.length > 0) {
+        const mapped = remote.map((s) => ({
+          id: s.id || `STU-${s.id}`,
+          numericId: s.id,
+          name: s.name,
+          rollNo: s.rollNo || s.email?.split('@')[0]?.toUpperCase() || 'N/A',
+          enrollmentNo: s.enrollmentNo || `ENR-${s.id}`,
+          email: s.email,
+          department: s.department || 'Computer Science & Engineering',
+          departmentCode: s.departmentCode || 'CSE',
+          course: s.course || 'Undergraduate Program',
+          semester: s.semester || 'Current Semester',
+          section: 'Section A',
+          avatar: s.name ? s.name.substring(0, 2).toUpperCase() : 'ST',
+        }));
+        const localRolls = new Set(local.map((l) => (l.rollNo || '').toLowerCase()));
+        const unique = mapped.filter((m) => !localRolls.has((m.rollNo || '').toLowerCase()));
+        setSearchResults([...local, ...unique]);
+      }
+    } catch (e) {
+      // offline fallback
+    }
   };
 
   const handleSelectStudent = (student) => {

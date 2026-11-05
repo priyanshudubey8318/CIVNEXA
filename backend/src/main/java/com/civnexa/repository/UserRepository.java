@@ -45,4 +45,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Page<User> findByStatus(String status, Pageable pageable);
 
     Page<User> findByStatusIn(List<String> statuses, Pageable pageable);
+
+    @org.springframework.data.jpa.repository.Query("SELECT u FROM User u WHERE u.role = :role AND (" +
+            "LOWER(u.name) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            "LOWER(COALESCE(u.rollNumber, '')) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            "LOWER(u.email) LIKE LOWER(CONCAT('%', :query, '%')))")
+    List<User> searchByRoleAndQuery(@org.springframework.data.repository.query.Param("role") RoleType role,
+                                   @org.springframework.data.repository.query.Param("query") String query);
 }

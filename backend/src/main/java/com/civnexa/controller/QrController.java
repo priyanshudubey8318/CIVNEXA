@@ -122,7 +122,7 @@ public class QrController {
 
     @GetMapping("/case/{caseId}/token")
     public ResponseEntity<ApiResponse<Map<String, String>>> getCaseTrackingToken(
-            @PathVariable Long caseId,
+            @PathVariable String caseId,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User caller = principal != null ? principal.getUser() : null;
         String token = qrService.getOrCreateCaseTrackingQr(caseId, caller);

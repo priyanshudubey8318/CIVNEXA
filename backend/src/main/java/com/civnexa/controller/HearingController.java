@@ -37,13 +37,13 @@ public class HearingController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<HearingDTO.Response>>> getHearings(
-            @RequestParam(value = "caseId", required = false) Long caseId) {
+            @RequestParam(value = "caseId", required = false) String caseId) {
         List<HearingDTO.Response> list = hearingService.getHearings(caseId);
         return ResponseEntity.ok(ApiResponse.ok(list, "Hearings retrieved successfully"));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<HearingDTO.Response>> getHearingById(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<HearingDTO.Response>> getHearingById(@PathVariable String id) {
         HearingDTO.Response response = hearingService.getHearingById(id);
         return ResponseEntity.ok(ApiResponse.ok(response, "Hearing details retrieved"));
     }
@@ -51,7 +51,7 @@ public class HearingController {
     @RequestMapping(value = "/{id}", method = {RequestMethod.PUT, RequestMethod.PATCH})
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD', 'COORDINATOR', 'COMMITTEE_MEMBER')")
     public ResponseEntity<ApiResponse<HearingDTO.Response>> updateHearing(
-            @PathVariable Long id,
+            @PathVariable String id,
             @RequestBody HearingDTO.UpdateRequest request,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User actor = principal != null ? principal.getUser() : null;

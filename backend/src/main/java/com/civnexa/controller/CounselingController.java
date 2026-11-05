@@ -44,7 +44,7 @@ public class CounselingController {
 
     @GetMapping("/referrals/{id}")
     public ResponseEntity<ApiResponse<CounselingDTO.ReferralResponse>> getReferralById(
-            @PathVariable Long id,
+            @PathVariable String id,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User caller = principal != null ? principal.getUser() : null;
         CounselingDTO.ReferralResponse response = counselingService.getReferralById(id, caller);
@@ -54,7 +54,7 @@ public class CounselingController {
     @PostMapping("/referrals/{id}/assign")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'COORDINATOR')")
     public ResponseEntity<ApiResponse<CounselingDTO.ReferralResponse>> assignCounselor(
-            @PathVariable Long id,
+            @PathVariable String id,
             @Valid @RequestBody CounselingDTO.AssignCounselorRequest request,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User actor = principal != null ? principal.getUser() : null;
@@ -65,7 +65,7 @@ public class CounselingController {
     @PostMapping("/referrals/{id}/status")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'COORDINATOR')")
     public ResponseEntity<ApiResponse<CounselingDTO.ReferralResponse>> updateStatus(
-            @PathVariable Long id,
+            @PathVariable String id,
             @Valid @RequestBody CounselingDTO.ReferralStatusRequest request,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User actor = principal != null ? principal.getUser() : null;
@@ -76,7 +76,7 @@ public class CounselingController {
     @PostMapping("/referrals/{id}/sessions")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'COORDINATOR', 'FACULTY', 'STAFF')")
     public ResponseEntity<ApiResponse<CounselingDTO.SessionResponse>> recordSession(
-            @PathVariable Long id,
+            @PathVariable String id,
             @Valid @RequestBody CounselingDTO.CreateSessionRequest request,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User counselor = principal != null ? principal.getUser() : null;

@@ -14,8 +14,8 @@ import java.util.List;
 public class HearingDTO {
 
     public static class ScheduleRequest {
-        @NotNull
         private Long caseId;
+        private String caseNumber;
 
         private Long presidingAuthorityId;
         private String presidingAuthorityName;
@@ -38,6 +38,23 @@ public class HearingDTO {
 
         public Long getCaseId() { return caseId; }
         public void setCaseId(Long caseId) { this.caseId = caseId; }
+        public String getCaseNumber() { return caseNumber; }
+        public void setCaseNumber(String caseNumber) { this.caseNumber = caseNumber; }
+
+        @com.fasterxml.jackson.annotation.JsonSetter("caseId")
+        public void parseCaseId(Object val) {
+            if (val == null) return;
+            if (val instanceof Number n) {
+                this.caseId = n.longValue();
+            } else {
+                String s = val.toString().trim();
+                try {
+                    this.caseId = Long.parseLong(s);
+                } catch (NumberFormatException e) {
+                    this.caseNumber = s;
+                }
+            }
+        }
         public Long getPresidingAuthorityId() { return presidingAuthorityId; }
         public void setPresidingAuthorityId(Long presidingAuthorityId) { this.presidingAuthorityId = presidingAuthorityId; }
         public String getPresidingAuthorityName() { return presidingAuthorityName; }

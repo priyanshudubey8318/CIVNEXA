@@ -54,14 +54,30 @@ public class EvidenceService {
         this.evidenceStorageService = evidenceStorageService;
     }
 
+    public CaseRecord resolveCaseRecord(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            throw new ApiException("Case identifier is required", HttpStatus.BAD_REQUEST);
+        }
+        try {
+            Long numericId = Long.parseLong(identifier.trim());
+            java.util.Optional<CaseRecord> byId = caseRepository.findById(numericId);
+            if (byId.isPresent()) {
+                return byId.get();
+            }
+        } catch (NumberFormatException ignored) {
+            // Not numeric ID, search by caseNumber
+        }
+        return caseRepository.findByCaseNumber(identifier.trim())
+                .orElseThrow(() -> new ApiException("Case not found with identifier: " + identifier, HttpStatus.NOT_FOUND));
+    }
+
     @Transactional
-    public EvidenceDTO.Response uploadEvidence(Long caseId, MultipartFile file, User uploader) {
+    public EvidenceDTO.Response uploadEvidence(String caseIdentifier, MultipartFile file, User uploader) {
         if (file == null || file.isEmpty()) {
             throw new ApiException("Evidence file cannot be empty", HttpStatus.BAD_REQUEST);
         }
 
-        CaseRecord caseRecord = caseRepository.findById(caseId)
-                .orElseThrow(() -> new ApiException("Case not found with ID: " + caseId, HttpStatus.NOT_FOUND));
+        CaseRecord caseRecord = resolveCaseRecord(caseIdentifier);
 
         // Strict role-based access control for students: students may only upload to their own cases
         if (uploader != null && uploader.getRole() == com.civnexa.entity.enums.RoleType.STUDENT) {
@@ -142,10 +158,22 @@ public class EvidenceService {
         }
     }
 
+    public EvidenceItem resolveEvidence(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            throw new ApiException("Evidence identifier is required", HttpStatus.BAD_REQUEST);
+        }
+        try {
+            Long numericId = Long.parseLong(identifier.trim());
+            java.util.Optional<EvidenceItem> byId = evidenceRepository.findById(numericId);
+            if (byId.isPresent()) return byId.get();
+        } catch (NumberFormatException ignored) {}
+        return evidenceRepository.findByEvidenceReference(identifier.trim())
+                .orElseThrow(() -> new ApiException("Evidence item not found with identifier: " + identifier, HttpStatus.NOT_FOUND));
+    }
+
     @Transactional
-    public EvidenceDTO.DownloadResponse downloadEvidence(Long evidenceId, User caller) {
-        EvidenceItem item = evidenceRepository.findById(evidenceId)
-                .orElseThrow(() -> new ApiException("Evidence item not found with ID: " + evidenceId, HttpStatus.NOT_FOUND));
+    public EvidenceDTO.DownloadResponse downloadEvidence(String identifier, User caller) {
+        EvidenceItem item = resolveEvidence(identifier);
 
         CaseRecord caseRecord = item.getCaseRecord();
         if (caseRecord == null) {
@@ -209,6 +237,11 @@ public class EvidenceService {
         );
     }
 
+    @Transactional
+    public EvidenceDTO.DownloadResponse downloadEvidence(Long evidenceId, User caller) {
+        return downloadEvidence(String.valueOf(evidenceId), caller);
+    }
+
     private String extractSafeExtension(String filename) {
         if (filename == null || !filename.contains(".")) return ".dat";
         int lastDot = filename.lastIndexOf('.');
@@ -216,11 +249,15 @@ public class EvidenceService {
         return ext.isEmpty() ? ".dat" : "." + ext;
     }
 
+    @Transactional
+    public EvidenceDTO.Response uploadEvidence(Long caseId, MultipartFile file, User uploader) {
+        return uploadEvidence(String.valueOf(caseId), file, uploader);
+    }
+
     @Transactional(readOnly = true)
-    public List<EvidenceDTO.Response> getEvidenceByCase(Long caseId, User caller) {
-        if (caseId != null) {
-            CaseRecord caseRecord = caseRepository.findById(caseId)
-                    .orElseThrow(() -> new ApiException("Case not found with ID: " + caseId, HttpStatus.NOT_FOUND));
+    public List<EvidenceDTO.Response> getEvidenceByCase(String caseIdentifier, User caller) {
+        if (caseIdentifier != null && !caseIdentifier.isBlank()) {
+            CaseRecord caseRecord = resolveCaseRecord(caseIdentifier);
 
             if (caller != null && caller.getRole() == com.civnexa.entity.enums.RoleType.STUDENT) {
                 boolean isStudent = caseRecord.getStudent() != null && caseRecord.getStudent().getId().equals(caller.getId());
@@ -230,7 +267,7 @@ public class EvidenceService {
                 }
             }
 
-            return evidenceRepository.findByCaseRecordId(caseId)
+            return evidenceRepository.findByCaseRecordId(caseRecord.getId())
                     .stream()
                     .filter(item -> {
                         if (caller != null && caller.getRole() == com.civnexa.entity.enums.RoleType.STUDENT) {
@@ -262,14 +299,18 @@ public class EvidenceService {
     }
 
     @Transactional(readOnly = true)
+    public List<EvidenceDTO.Response> getEvidenceByCase(Long caseId, User caller) {
+        return getEvidenceByCase(caseId != null ? String.valueOf(caseId) : null, caller);
+    }
+
+    @Transactional(readOnly = true)
     public List<EvidenceDTO.Response> getEvidenceByCase(Long caseId) {
         return getEvidenceByCase(caseId, null);
     }
 
     @Transactional
-    public EvidenceDTO.Response reviewEvidence(Long evidenceId, EvidenceDTO.ReviewRequest request, User reviewer) {
-        EvidenceItem item = evidenceRepository.findById(evidenceId)
-                .orElseThrow(() -> new ApiException("Evidence item not found with ID: " + evidenceId, HttpStatus.NOT_FOUND));
+    public EvidenceDTO.Response reviewEvidence(String identifier, EvidenceDTO.ReviewRequest request, User reviewer) {
+        EvidenceItem item = resolveEvidence(identifier);
 
         item.setReviewStatus(request.getReviewStatus());
         EvidenceItem saved = evidenceRepository.saveAndFlush(item);
@@ -292,10 +333,14 @@ public class EvidenceService {
         return EvidenceDTO.Response.fromEntity(saved);
     }
 
+    @Transactional
+    public EvidenceDTO.Response reviewEvidence(Long evidenceId, EvidenceDTO.ReviewRequest request, User reviewer) {
+        return reviewEvidence(String.valueOf(evidenceId), request, reviewer);
+    }
+
     @Transactional(readOnly = true)
-    public List<EvidenceDTO.CustodyLogItem> getCustodyLogs(Long evidenceId, User caller) {
-        EvidenceItem item = evidenceRepository.findById(evidenceId)
-                .orElseThrow(() -> new ApiException("Evidence item not found with ID: " + evidenceId, HttpStatus.NOT_FOUND));
+    public List<EvidenceDTO.CustodyLogItem> getCustodyLogs(String identifier, User caller) {
+        EvidenceItem item = resolveEvidence(identifier);
 
         if (caller != null && caller.getRole() == com.civnexa.entity.enums.RoleType.STUDENT) {
             CaseRecord c = item.getCaseRecord();
@@ -306,15 +351,20 @@ public class EvidenceService {
             }
         }
 
-        return custodyLogRepository.findByEvidenceItemIdOrderByTimestampAsc(evidenceId)
+        return custodyLogRepository.findByEvidenceItemIdOrderByTimestampAsc(item.getId())
                 .stream()
                 .map(EvidenceDTO.CustodyLogItem::fromEntity)
                 .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
+    public List<EvidenceDTO.CustodyLogItem> getCustodyLogs(Long evidenceId, User caller) {
+        return getCustodyLogs(String.valueOf(evidenceId), caller);
+    }
+
+    @Transactional(readOnly = true)
     public List<EvidenceDTO.CustodyLogItem> getCustodyLogs(Long evidenceId) {
-        return getCustodyLogs(evidenceId, null);
+        return getCustodyLogs(String.valueOf(evidenceId), null);
     }
 
     private String generateUniqueEvidenceReference() {

@@ -19,9 +19,11 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import jakarta.validation.Valid;
+import java.util.List;
 
 @RestController
-@RequestMapping({"/admin", "/api/v1/admin"})
+@RequestMapping({"/admin", "/api/v1/admin", "/users", "/api/v1/users"})
 public class AdminUserController {
 
     private final AuthService authService;
@@ -99,6 +101,44 @@ public class AdminUserController {
         User actor = principal != null ? principal.getUser() : null;
         UserResponse response = authService.activateUser(id, actor);
         return ResponseEntity.ok(ApiResponse.ok(response, "User account activated successfully"));
+    }
+
+    /**
+     * Creates an active institutional user directly.
+     */
+    @PostMapping("/users")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN')")
+    public ResponseEntity<ApiResponse<UserResponse>> createUser(
+            @Valid @RequestBody com.civnexa.dto.RegisterRequest request,
+            @AuthenticationPrincipal CivnexaUserPrincipal principal) {
+        User actor = principal != null ? principal.getUser() : null;
+        UserResponse response = authService.createUser(request, actor);
+        return ResponseEntity.ok(ApiResponse.ok(response, "User created successfully"));
+    }
+
+    /**
+     * Updates an existing user's details.
+     */
+    @PutMapping("/users/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN')")
+    public ResponseEntity<ApiResponse<UserResponse>> updateUser(
+            @PathVariable Long id,
+            @RequestBody com.civnexa.dto.RegisterRequest request,
+            @AuthenticationPrincipal CivnexaUserPrincipal principal) {
+        User actor = principal != null ? principal.getUser() : null;
+        UserResponse response = authService.updateUser(id, request, actor);
+        return ResponseEntity.ok(ApiResponse.ok(response, "User updated successfully"));
+    }
+
+    /**
+     * Search students by name, roll number, or email.
+     */
+    @GetMapping({"/users/students", "/students"})
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD', 'COORDINATOR', 'FACULTY', 'STAFF', 'COMMITTEE_MEMBER')")
+    public ResponseEntity<ApiResponse<List<UserResponse>>> searchStudents(
+            @RequestParam(value = "query", required = false) String query) {
+        List<UserResponse> students = authService.searchStudents(query);
+        return ResponseEntity.ok(ApiResponse.ok(students, "Students retrieved successfully"));
     }
 
     /**

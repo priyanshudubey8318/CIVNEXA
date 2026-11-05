@@ -138,17 +138,37 @@ public class CaseService {
                 .map(c -> assembleDetail(c, caller));
     }
 
+    public CaseRecord resolveCaseRecord(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            throw new ApiException("Case identifier is required", HttpStatus.BAD_REQUEST);
+        }
+        try {
+            Long numericId = Long.parseLong(identifier.trim());
+            java.util.Optional<CaseRecord> byId = caseRepository.findById(numericId);
+            if (byId.isPresent()) {
+                return byId.get();
+            }
+        } catch (NumberFormatException ignored) {
+            // Not numeric ID, lookup by caseNumber
+        }
+        return caseRepository.findByCaseNumber(identifier.trim())
+                .orElseThrow(() -> new ApiException("Case not found with identifier: " + identifier, HttpStatus.NOT_FOUND));
+    }
+
     @Transactional(readOnly = true)
-    public CaseDTO.DetailResponse getCaseById(Long id, User caller) {
-        CaseRecord record = caseRepository.findById(id)
-                .orElseThrow(() -> new ApiException("Case not found with ID: " + id, HttpStatus.NOT_FOUND));
+    public CaseDTO.DetailResponse getCaseById(String identifier, User caller) {
+        CaseRecord record = resolveCaseRecord(identifier);
         return assembleDetail(record, caller);
     }
 
+    @Transactional(readOnly = true)
+    public CaseDTO.DetailResponse getCaseById(Long id, User caller) {
+        return getCaseById(String.valueOf(id), caller);
+    }
+
     @Transactional
-    public CaseDTO.DetailResponse updateStatus(Long id, CaseDTO.StatusUpdateRequest request, User actor) {
-        CaseRecord record = caseRepository.findById(id)
-                .orElseThrow(() -> new ApiException("Case not found with ID: " + id, HttpStatus.NOT_FOUND));
+    public CaseDTO.DetailResponse updateStatus(String identifier, CaseDTO.StatusUpdateRequest request, User actor) {
+        CaseRecord record = resolveCaseRecord(identifier);
 
         CaseStatus prevStatus = record.getStatus();
         record.setStatus(request.getStatus());
@@ -178,9 +198,13 @@ public class CaseService {
     }
 
     @Transactional
-    public CaseDTO.DetailResponse assignCase(Long id, CaseDTO.AssignmentRequest request, User actor) {
-        CaseRecord record = caseRepository.findById(id)
-                .orElseThrow(() -> new ApiException("Case not found with ID: " + id, HttpStatus.NOT_FOUND));
+    public CaseDTO.DetailResponse updateStatus(Long id, CaseDTO.StatusUpdateRequest request, User actor) {
+        return updateStatus(String.valueOf(id), request, actor);
+    }
+
+    @Transactional
+    public CaseDTO.DetailResponse assignCase(String identifier, CaseDTO.AssignmentRequest request, User actor) {
+        CaseRecord record = resolveCaseRecord(identifier);
 
         User assignee = userRepository.findById(request.getAssignedToUserId())
                 .orElseThrow(() -> new ApiException("Assigned user not found", HttpStatus.BAD_REQUEST));
@@ -211,9 +235,13 @@ public class CaseService {
     }
 
     @Transactional
-    public CaseDTO.DetailResponse addInvestigationNote(Long id, CaseDTO.NoteRequest request, User author) {
-        CaseRecord record = caseRepository.findById(id)
-                .orElseThrow(() -> new ApiException("Case not found with ID: " + id, HttpStatus.NOT_FOUND));
+    public CaseDTO.DetailResponse assignCase(Long id, CaseDTO.AssignmentRequest request, User actor) {
+        return assignCase(String.valueOf(id), request, actor);
+    }
+
+    @Transactional
+    public CaseDTO.DetailResponse addInvestigationNote(String identifier, CaseDTO.NoteRequest request, User author) {
+        CaseRecord record = resolveCaseRecord(identifier);
 
         InvestigationNote note = new InvestigationNote(
                 record,
@@ -237,9 +265,13 @@ public class CaseService {
     }
 
     @Transactional
-    public CaseDTO.DetailResponse submitStudentResponse(Long id, CaseDTO.ResponseRequest request, User student) {
-        CaseRecord record = caseRepository.findById(id)
-                .orElseThrow(() -> new ApiException("Case not found with ID: " + id, HttpStatus.NOT_FOUND));
+    public CaseDTO.DetailResponse addInvestigationNote(Long id, CaseDTO.NoteRequest request, User author) {
+        return addInvestigationNote(String.valueOf(id), request, author);
+    }
+
+    @Transactional
+    public CaseDTO.DetailResponse submitStudentResponse(String identifier, CaseDTO.ResponseRequest request, User student) {
+        CaseRecord record = resolveCaseRecord(identifier);
 
         StudentResponse resp = new StudentResponse(
                 record,
@@ -260,6 +292,11 @@ public class CaseService {
         activityRepository.save(activity);
 
         return assembleDetail(record, student);
+    }
+
+    @Transactional
+    public CaseDTO.DetailResponse submitStudentResponse(Long id, CaseDTO.ResponseRequest request, User student) {
+        return submitStudentResponse(String.valueOf(id), request, student);
     }
 
     @Transactional(readOnly = true)

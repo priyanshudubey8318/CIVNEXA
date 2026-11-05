@@ -30,7 +30,7 @@ public class EvidenceController {
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<EvidenceDTO.Response>> uploadEvidence(
-            @RequestParam("caseId") Long caseId,
+            @RequestParam("caseId") String caseId,
             @RequestParam("file") MultipartFile file,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User uploader = principal != null ? principal.getUser() : null;
@@ -41,7 +41,7 @@ public class EvidenceController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<EvidenceDTO.Response>>> getEvidenceByCase(
-            @RequestParam(value = "caseId", required = false) Long caseId,
+            @RequestParam(value = "caseId", required = false) String caseId,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User caller = principal != null ? principal.getUser() : null;
         List<EvidenceDTO.Response> list = evidenceService.getEvidenceByCase(caseId, caller);
@@ -51,7 +51,7 @@ public class EvidenceController {
     @PostMapping("/{id}/review")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD', 'COORDINATOR', 'COMMITTEE_MEMBER')")
     public ResponseEntity<ApiResponse<EvidenceDTO.Response>> reviewEvidence(
-            @PathVariable Long id,
+            @PathVariable String id,
             @Valid @RequestBody EvidenceDTO.ReviewRequest request,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User reviewer = principal != null ? principal.getUser() : null;
@@ -61,7 +61,7 @@ public class EvidenceController {
 
     @GetMapping("/{id}/custody-logs")
     public ResponseEntity<ApiResponse<List<EvidenceDTO.CustodyLogItem>>> getCustodyLogs(
-            @PathVariable Long id,
+            @PathVariable String id,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User caller = principal != null ? principal.getUser() : null;
         List<EvidenceDTO.CustodyLogItem> list = evidenceService.getCustodyLogs(id, caller);
@@ -70,7 +70,7 @@ public class EvidenceController {
 
     @GetMapping("/{id}/download")
     public ResponseEntity<Resource> downloadEvidence(
-            @PathVariable Long id,
+            @PathVariable String id,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User caller = principal != null ? principal.getUser() : null;
         EvidenceDTO.DownloadResponse download = evidenceService.downloadEvidence(id, caller);

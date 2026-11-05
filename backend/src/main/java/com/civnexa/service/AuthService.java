@@ -830,6 +830,157 @@ public class AuthService {
         return UserResponse.fromEntity(savedUser);
     }
 
+    private String resolvePrefix(RoleType role) {
+        if (role == null) return "USR";
+        return switch (role) {
+            case SUPER_ADMIN -> "ADM";
+            case DEAN -> "DEN";
+            case HOD -> "HOD";
+            case FACULTY -> "FAC";
+            case STAFF -> "STF";
+            case COORDINATOR -> "CRD";
+            case COMMITTEE_MEMBER -> "CMT";
+            case STUDENT -> "STU";
+        };
+    }
+
+    /**
+     * Admin/Dean creates an active user directly.
+     */
+    @Transactional
+    public UserResponse createUser(RegisterRequest request, User actor) {
+        if (request == null) {
+            throw new ApiException("User creation request cannot be null", HttpStatus.BAD_REQUEST);
+        }
+        if (request.getName() == null || request.getName().trim().isEmpty()) {
+            throw new ApiException("Name is required", HttpStatus.BAD_REQUEST);
+        }
+        if (request.getEmail() == null || request.getEmail().trim().isEmpty()) {
+            throw new ApiException("Email is required", HttpStatus.BAD_REQUEST);
+        }
+        String password = request.getPassword();
+        if (password == null || password.trim().isEmpty()) {
+            password = "TempPassword@123";
+        }
+        PasswordValidator.validate(password);
+
+        String normalizedEmail = request.getEmail().trim().toLowerCase();
+        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+            throw new ApiException("Email address is already registered", HttpStatus.CONFLICT);
+        }
+
+        String rollNumber = null;
+        if (request.getRollNumber() != null && !request.getRollNumber().trim().isEmpty()) {
+            rollNumber = request.getRollNumber().trim();
+            if (userRepository.existsByRollNumber(rollNumber)) {
+                throw new ApiException("Roll number is already registered", HttpStatus.CONFLICT);
+            }
+        }
+
+        Department department = null;
+        if (request.getDepartmentId() != null) {
+            department = departmentRepository.findById(request.getDepartmentId()).orElse(null);
+        } else if (request.getDepartment() != null && !request.getDepartment().trim().isEmpty()) {
+            String deptName = request.getDepartment().trim();
+            department = departmentRepository.findByName(deptName)
+                    .or(() -> departmentRepository.findByCode(deptName))
+                    .orElse(null);
+        }
+
+        RoleType role = request.getRole() != null ? request.getRole() : RoleType.STUDENT;
+
+        User user = new User();
+        user.setUserReference(generateUniqueUserReference(resolvePrefix(role)));
+        user.setName(request.getName().trim());
+        user.setEmail(normalizedEmail);
+        user.setPasswordHash(passwordEncoder.encode(password));
+        user.setRole(role);
+        user.setStatus(STATUS_ACTIVE);
+        user.setDepartment(department);
+        user.setRollNumber(rollNumber);
+        user.setEnrollmentNumber(request.getEnrollmentNumber() != null ? request.getEnrollmentNumber().trim() : null);
+        user.setCourse(request.getCourse() != null ? request.getCourse().trim() : null);
+        user.setSemester(request.getSemester() != null ? request.getSemester().trim() : null);
+        user.setSection(request.getSection() != null ? request.getSection().trim() : null);
+        user.setPasswordChangeRequired(false);
+
+        User savedUser = userRepository.saveAndFlush(user);
+
+        if (auditService != null) {
+            auditService.recordEvent("USER_CREATED", "USER", savedUser.getUserReference(), actor,
+                    "Admin provisioned user: role=" + role.name() + ", email=" + normalizedEmail);
+        }
+
+        return UserResponse.fromEntity(savedUser);
+    }
+
+    /**
+     * Admin/Dean updates an existing user.
+     */
+    @Transactional
+    public UserResponse updateUser(Long userId, RegisterRequest request, User actor) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException("User not found with ID: " + userId, HttpStatus.NOT_FOUND));
+
+        if (request.getName() != null && !request.getName().trim().isEmpty()) {
+            user.setName(request.getName().trim());
+        }
+        if (request.getEmail() != null && !request.getEmail().trim().isEmpty()) {
+            String normalizedEmail = request.getEmail().trim().toLowerCase();
+            if (!normalizedEmail.equalsIgnoreCase(user.getEmail()) && userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+                throw new ApiException("Email address is already in use by another user", HttpStatus.CONFLICT);
+            }
+            user.setEmail(normalizedEmail);
+        }
+        if (request.getRole() != null) {
+            user.setRole(request.getRole());
+        }
+        if (request.getDepartmentId() != null) {
+            Department department = departmentRepository.findById(request.getDepartmentId()).orElse(null);
+            user.setDepartment(department);
+        }
+        if (request.getRollNumber() != null) {
+            user.setRollNumber(request.getRollNumber().trim());
+        }
+        if (request.getCourse() != null) {
+            user.setCourse(request.getCourse().trim());
+        }
+        if (request.getSemester() != null) {
+            user.setSemester(request.getSemester().trim());
+        }
+        if (request.getSection() != null) {
+            user.setSection(request.getSection().trim());
+        }
+        if (request.getPassword() != null && !request.getPassword().trim().isEmpty()) {
+            PasswordValidator.validate(request.getPassword());
+            user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        }
+
+        User savedUser = userRepository.saveAndFlush(user);
+
+        if (auditService != null) {
+            auditService.recordEvent("USER_UPDATED", "USER", savedUser.getUserReference(), actor,
+                    "Admin updated user: id=" + userId);
+        }
+
+        return UserResponse.fromEntity(savedUser);
+    }
+
+    /**
+     * Searches students by query (name, rollNumber, email).
+     */
+    @Transactional(readOnly = true)
+    public List<UserResponse> searchStudents(String query) {
+        if (query == null || query.trim().isEmpty()) {
+            return userRepository.findByRole(RoleType.STUDENT).stream()
+                    .map(UserResponse::fromEntity)
+                    .toList();
+        }
+        return userRepository.searchByRoleAndQuery(RoleType.STUDENT, query.trim()).stream()
+                .map(UserResponse::fromEntity)
+                .toList();
+    }
+
     /**
      * Generates a unique user reference with format: PREFIX-YEAR-RANDOM5 (e.g. STU-2026-10492).
      * Retries up to 10 times in memory before persistence to mitigate collision with existing records.

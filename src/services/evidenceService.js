@@ -215,6 +215,17 @@ export const evidenceService = {
       custodyEntry,
     ];
 
+    if (getAuthToken()) {
+      try {
+        await apiClient.post(`/evidence/${id}/review`, {
+          reviewStatus: reviewStatus === 'REVIEWED' ? 'ACCEPTED' : (reviewStatus === 'FLAGGED' ? 'REJECTED' : 'PENDING'),
+          verificationNotes: reviewNotes || 'Review decision recorded',
+        });
+      } catch (e) {
+        console.warn('Backend evidence review status sync skipped', e);
+      }
+    }
+
     saveEvidence(items);
     currentEvidence = items;
     return items[index];

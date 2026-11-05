@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -18,6 +18,8 @@ import AnimatedPage from '../../components/common/AnimatedPage';
 import PageHeader from '../../components/common/PageHeader';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import caseService from '../../services/caseService';
+import hearingService from '../../services/hearingService';
 
 // Dedicated Student Official Notices & Summons Dataset
 const INITIAL_STUDENT_NOTICES = [
@@ -92,6 +94,73 @@ export const StudentNotificationsPage = () => {
   const isTest = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
   const [notices, setNotices] = useState(() => (isTest ? INITIAL_STUDENT_NOTICES : []));
   const [filter, setFilter] = useState('ALL'); // 'ALL', 'UNREAD', 'URGENT'
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchDynamicNotices = async () => {
+      try {
+        const [casesRes, hearings] = await Promise.all([
+          caseService.getCases({ currentUser, role: 'STUDENT', pageSize: 20 }),
+          hearingService.getHearings({ currentUser }),
+        ]);
+        const items = [];
+        (hearings || []).forEach((h) => {
+          items.push({
+            id: `NOTIF-H-${h.id}`,
+            type: 'HEARING_SUMMONS',
+            priority: 'URGENT',
+            title: `Formal Summons: ${h.caseTitle || 'Disciplinary Hearing'}`,
+            message: `You are summoned to appear for Hearing ${h.hearingNumber} on ${h.date} at ${h.time} at ${h.venue}.`,
+            caseId: h.caseId || h.caseNumber,
+            caseNumber: h.caseNumber,
+            timestamp: h.scheduledAt || 'Recent',
+            date: h.date,
+            time: h.time,
+            venue: h.venue,
+            read: false,
+            requiresAction: true,
+            actionUrl: `/cases/${h.caseId || h.caseNumber}`,
+            actionLabel: 'View Hearing Details',
+          });
+        });
+        (casesRes?.items || []).forEach((c) => {
+          if (c.status === 'UNDER_INVESTIGATION' || c.status === 'REPORTED') {
+            items.push({
+              id: `NOTIF-CASE-${c.id}`,
+              type: 'NOTICE_TO_EXPLAIN',
+              priority: 'HIGH',
+              title: `Notice to Explain: ${c.title}`,
+              message: `A formal case ${c.caseNumber} requires your response. Please review case details.`,
+              caseId: c.caseNumber || c.id,
+              caseNumber: c.caseNumber,
+              timestamp: c.createdAt || 'Recent',
+              read: false,
+              requiresAction: true,
+              actionUrl: `/cases/${c.caseNumber || c.id}`,
+              actionLabel: 'Submit Explanation',
+            });
+          }
+        });
+        if (isMounted) {
+          if (items.length > 0) {
+            setNotices((prev) => {
+              const ids = new Set(prev.map((p) => p.id));
+              const newItems = items.filter((it) => !ids.has(it.id));
+              return [...prev, ...newItems];
+            });
+          } else if (!isTest) {
+            setNotices(INITIAL_STUDENT_NOTICES);
+          }
+        }
+      } catch (e) {
+        if (isMounted && !isTest) {
+          setNotices(INITIAL_STUDENT_NOTICES);
+        }
+      }
+    };
+    fetchDynamicNotices();
+    return () => { isMounted = false; };
+  }, [currentUser]);
 
   const handleMarkAsRead = (id) => {
     setNotices((prev) =>

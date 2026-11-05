@@ -125,8 +125,8 @@ public class AiService {
     }
 
     @Transactional(readOnly = true)
-    public AiDTO.CaseSummaryResponse summarizeCase(Long caseId, User actor) {
-        if (caseId == null) {
+    public AiDTO.CaseSummaryResponse summarizeCase(String caseId, User actor) {
+        if (caseId == null || caseId.isBlank()) {
             throw new ApiException("Case ID is required", HttpStatus.BAD_REQUEST);
         }
         CaseDTO.DetailResponse caseDetail = caseService.getCaseById(caseId, actor);
@@ -137,6 +137,11 @@ public class AiService {
                     "AI generated case synopsis");
         }
         return summary;
+    }
+
+    @Transactional(readOnly = true)
+    public AiDTO.CaseSummaryResponse summarizeCase(Long caseId, User actor) {
+        return summarizeCase(caseId != null ? String.valueOf(caseId) : null, actor);
     }
 
     @Transactional(readOnly = true)

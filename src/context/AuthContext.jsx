@@ -169,6 +169,7 @@ export const AuthProvider = ({
   const value = {
     isAuthenticated,
     currentUser,
+    user: currentUser,
     currentRole: activeRoleConfig || { key: '', label: 'Unauthenticated', description: '' },
     roles: ROLES,
     isLoading,

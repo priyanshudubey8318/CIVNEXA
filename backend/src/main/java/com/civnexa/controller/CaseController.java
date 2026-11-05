@@ -47,7 +47,7 @@ public class CaseController {
 
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<CaseDTO.DetailResponse>> getCaseById(
-            @PathVariable Long id,
+            @PathVariable String id,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User caller = principal != null ? principal.getUser() : null;
         CaseDTO.DetailResponse response = caseService.getCaseById(id, caller);
@@ -57,7 +57,7 @@ public class CaseController {
     @RequestMapping(value = "/{id}/status", method = {RequestMethod.POST, RequestMethod.PATCH})
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD', 'COORDINATOR', 'COMMITTEE_MEMBER')")
     public ResponseEntity<ApiResponse<CaseDTO.DetailResponse>> updateStatus(
-            @PathVariable Long id,
+            @PathVariable String id,
             @Valid @RequestBody CaseDTO.StatusUpdateRequest request,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User actor = principal != null ? principal.getUser() : null;
@@ -68,7 +68,7 @@ public class CaseController {
     @PostMapping("/{id}/assign")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD', 'COORDINATOR')")
     public ResponseEntity<ApiResponse<CaseDTO.DetailResponse>> assignCase(
-            @PathVariable Long id,
+            @PathVariable String id,
             @Valid @RequestBody CaseDTO.AssignmentRequest request,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User actor = principal != null ? principal.getUser() : null;
@@ -79,7 +79,7 @@ public class CaseController {
     @PostMapping("/{id}/notes")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD', 'COORDINATOR', 'FACULTY', 'STAFF', 'COMMITTEE_MEMBER')")
     public ResponseEntity<ApiResponse<CaseDTO.DetailResponse>> addNote(
-            @PathVariable Long id,
+            @PathVariable String id,
             @Valid @RequestBody CaseDTO.NoteRequest request,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User actor = principal != null ? principal.getUser() : null;
@@ -89,7 +89,7 @@ public class CaseController {
 
     @PostMapping("/{id}/responses")
     public ResponseEntity<ApiResponse<CaseDTO.DetailResponse>> submitResponse(
-            @PathVariable Long id,
+            @PathVariable String id,
             @Valid @RequestBody CaseDTO.ResponseRequest request,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User student = principal != null ? principal.getUser() : null;

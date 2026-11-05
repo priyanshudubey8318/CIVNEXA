@@ -24,6 +24,21 @@ public class AppealDTO {
 
         public Long getCaseId() { return caseId; }
         public void setCaseId(Long caseId) { this.caseId = caseId; }
+
+        @com.fasterxml.jackson.annotation.JsonSetter("caseId")
+        public void parseCaseId(Object val) {
+            if (val == null) return;
+            if (val instanceof Number n) {
+                this.caseId = n.longValue();
+            } else {
+                String s = val.toString().trim();
+                try {
+                    this.caseId = Long.parseLong(s);
+                } catch (NumberFormatException e) {
+                    this.caseNumber = s;
+                }
+            }
+        }
         public String getCaseNumber() { return caseNumber; }
         public void setCaseNumber(String caseNumber) { this.caseNumber = caseNumber; }
         public String getGrounds() { return grounds; }
@@ -102,6 +117,21 @@ public class AppealDTO {
         public void setAppealNumber(String appealNumber) { this.appealNumber = appealNumber; }
         public Long getCaseId() { return caseId; }
         public void setCaseId(Long caseId) { this.caseId = caseId; }
+
+        @com.fasterxml.jackson.annotation.JsonSetter("caseId")
+        public void parseCaseId(Object val) {
+            if (val == null) return;
+            if (val instanceof Number n) {
+                this.caseId = n.longValue();
+            } else {
+                String s = val.toString().trim();
+                try {
+                    this.caseId = Long.parseLong(s);
+                } catch (NumberFormatException e) {
+                    this.caseNumber = s;
+                }
+            }
+        }
         public String getCaseNumber() { return caseNumber; }
         public void setCaseNumber(String caseNumber) { this.caseNumber = caseNumber; }
         public String getCaseTitle() { return caseTitle; }

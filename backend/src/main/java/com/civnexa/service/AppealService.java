@@ -97,9 +97,16 @@ public class AppealService {
     }
 
     @Transactional(readOnly = true)
-    public List<AppealDTO.Response> getAppeals(Long caseId) {
-        if (caseId != null) {
-            CaseRecord record = caseRepository.findById(caseId).orElse(null);
+    public List<AppealDTO.Response> getAppeals(String caseIdentifier) {
+        if (caseIdentifier != null && !caseIdentifier.isBlank()) {
+            CaseRecord record = null;
+            try {
+                Long numericId = Long.parseLong(caseIdentifier.trim());
+                record = caseRepository.findById(numericId).orElse(null);
+            } catch (NumberFormatException ignored) {}
+            if (record == null) {
+                record = caseRepository.findByCaseNumber(caseIdentifier.trim()).orElse(null);
+            }
             if (record != null) {
                 return appealRepository.findByCaseRecord(record)
                         .stream().map(AppealDTO.Response::fromEntity).collect(Collectors.toList());
@@ -110,16 +117,37 @@ public class AppealService {
     }
 
     @Transactional(readOnly = true)
-    public AppealDTO.Response getAppealById(Long id) {
-        AppealRecord record = appealRepository.findById(id)
-                .orElseThrow(() -> new ApiException("Appeal not found with ID: " + id, HttpStatus.NOT_FOUND));
+    public List<AppealDTO.Response> getAppeals(Long caseId) {
+        return getAppeals(caseId != null ? String.valueOf(caseId) : null);
+    }
+
+    public AppealRecord resolveAppeal(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            throw new ApiException("Appeal identifier is required", HttpStatus.BAD_REQUEST);
+        }
+        try {
+            Long numericId = Long.parseLong(identifier.trim());
+            java.util.Optional<AppealRecord> byId = appealRepository.findById(numericId);
+            if (byId.isPresent()) return byId.get();
+        } catch (NumberFormatException ignored) {}
+        return appealRepository.findByAppealNumber(identifier.trim())
+                .orElseThrow(() -> new ApiException("Appeal not found with identifier: " + identifier, HttpStatus.NOT_FOUND));
+    }
+
+    @Transactional(readOnly = true)
+    public AppealDTO.Response getAppealById(String identifier) {
+        AppealRecord record = resolveAppeal(identifier);
         return AppealDTO.Response.fromEntity(record);
     }
 
+    @Transactional(readOnly = true)
+    public AppealDTO.Response getAppealById(Long id) {
+        return getAppealById(String.valueOf(id));
+    }
+
     @Transactional
-    public AppealDTO.Response reviewAppeal(Long id, AppealDTO.ReviewRequest request, User reviewer) {
-        AppealRecord record = appealRepository.findById(id)
-                .orElseThrow(() -> new ApiException("Appeal not found with ID: " + id, HttpStatus.NOT_FOUND));
+    public AppealDTO.Response reviewAppeal(String identifier, AppealDTO.ReviewRequest request, User reviewer) {
+        AppealRecord record = resolveAppeal(identifier);
 
         record.setStatus(request.getStatus());
         record.setAssignedReviewer(reviewer);
@@ -148,6 +176,11 @@ public class AppealService {
         }
 
         return AppealDTO.Response.fromEntity(saved);
+    }
+
+    @Transactional
+    public AppealDTO.Response reviewAppeal(Long id, AppealDTO.ReviewRequest request, User reviewer) {
+        return reviewAppeal(String.valueOf(id), request, reviewer);
     }
 
     private String generateUniqueAppealNumber() {

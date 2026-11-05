@@ -6,31 +6,46 @@ import axios from 'axios';
 // Backend API base URL configurable via Vite environment variable
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1';
 
-// Strict in-memory JWT access token reference (never written to localStorage or sessionStorage)
-let inMemoryToken = null;
+// JWT access token reference initialized from sessionStorage for tab persistence across page reloads
+let inMemoryToken = typeof window !== 'undefined' && window.sessionStorage ? window.sessionStorage.getItem('civnexa_token') : null;
 
 // Registered callback for automatic session invalidation upon HTTP 401
 let unauthorizedHandler = null;
 
 /**
- * Update the in-memory JWT access token
+ * Update the JWT access token and sync with sessionStorage
  * @param {string|null} token
  */
 export const setAuthToken = (token) => {
   inMemoryToken = token || null;
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    if (token) {
+      window.sessionStorage.setItem('civnexa_token', token);
+    } else {
+      window.sessionStorage.removeItem('civnexa_token');
+    }
+  }
 };
 
 /**
- * Retrieve the current in-memory JWT access token
+ * Retrieve the current JWT access token
  * @returns {string|null}
  */
-export const getAuthToken = () => inMemoryToken;
+export const getAuthToken = () => {
+  if (!inMemoryToken && typeof window !== 'undefined' && window.sessionStorage) {
+    inMemoryToken = window.sessionStorage.getItem('civnexa_token') || null;
+  }
+  return inMemoryToken;
+};
 
 /**
- * Clear the in-memory JWT access token
+ * Clear the JWT access token
  */
 export const clearAuthToken = () => {
   inMemoryToken = null;
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    window.sessionStorage.removeItem('civnexa_token');
+  }
 };
 
 /**

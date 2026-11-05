@@ -52,8 +52,16 @@ public class HearingService {
             throw new ApiException("Schedule request cannot be null", HttpStatus.BAD_REQUEST);
         }
 
-        CaseRecord caseRecord = caseRepository.findById(request.getCaseId())
-                .orElseThrow(() -> new ApiException("Case not found with ID: " + request.getCaseId(), HttpStatus.NOT_FOUND));
+        CaseRecord caseRecord = null;
+        if (request.getCaseId() != null) {
+            caseRecord = caseRepository.findById(request.getCaseId()).orElse(null);
+        }
+        if (caseRecord == null && request.getCaseNumber() != null) {
+            caseRecord = caseRepository.findByCaseNumber(request.getCaseNumber()).orElse(null);
+        }
+        if (caseRecord == null) {
+            throw new ApiException("Case not found with ID / Reference: " + (request.getCaseId() != null ? request.getCaseId() : request.getCaseNumber()), HttpStatus.NOT_FOUND);
+        }
 
         User presiding = null;
         if (request.getPresidingAuthorityId() != null) {
@@ -140,9 +148,16 @@ public class HearingService {
     }
 
     @Transactional(readOnly = true)
-    public List<HearingDTO.Response> getHearings(Long caseId) {
-        if (caseId != null) {
-            CaseRecord record = caseRepository.findById(caseId).orElse(null);
+    public List<HearingDTO.Response> getHearings(String caseIdentifier) {
+        if (caseIdentifier != null && !caseIdentifier.isBlank()) {
+            CaseRecord record = null;
+            try {
+                Long numericId = Long.parseLong(caseIdentifier.trim());
+                record = caseRepository.findById(numericId).orElse(null);
+            } catch (NumberFormatException ignored) {}
+            if (record == null) {
+                record = caseRepository.findByCaseNumber(caseIdentifier.trim()).orElse(null);
+            }
             if (record != null) {
                 return hearingRepository.findByCaseRecord(record)
                         .stream().map(HearingDTO.Response::fromEntity).collect(Collectors.toList());
@@ -153,16 +168,37 @@ public class HearingService {
     }
 
     @Transactional(readOnly = true)
-    public HearingDTO.Response getHearingById(Long id) {
-        Hearing hearing = hearingRepository.findById(id)
-                .orElseThrow(() -> new ApiException("Hearing not found with ID: " + id, HttpStatus.NOT_FOUND));
+    public List<HearingDTO.Response> getHearings(Long caseId) {
+        return getHearings(caseId != null ? String.valueOf(caseId) : null);
+    }
+
+    public Hearing resolveHearing(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            throw new ApiException("Hearing identifier is required", HttpStatus.BAD_REQUEST);
+        }
+        try {
+            Long numericId = Long.parseLong(identifier.trim());
+            java.util.Optional<Hearing> byId = hearingRepository.findById(numericId);
+            if (byId.isPresent()) return byId.get();
+        } catch (NumberFormatException ignored) {}
+        return hearingRepository.findByHearingNumber(identifier.trim())
+                .orElseThrow(() -> new ApiException("Hearing not found with identifier: " + identifier, HttpStatus.NOT_FOUND));
+    }
+
+    @Transactional(readOnly = true)
+    public HearingDTO.Response getHearingById(String identifier) {
+        Hearing hearing = resolveHearing(identifier);
         return HearingDTO.Response.fromEntity(hearing);
     }
 
+    @Transactional(readOnly = true)
+    public HearingDTO.Response getHearingById(Long id) {
+        return getHearingById(String.valueOf(id));
+    }
+
     @Transactional
-    public HearingDTO.Response updateHearing(Long id, HearingDTO.UpdateRequest request, User actor) {
-        Hearing hearing = hearingRepository.findById(id)
-                .orElseThrow(() -> new ApiException("Hearing not found with ID: " + id, HttpStatus.NOT_FOUND));
+    public HearingDTO.Response updateHearing(String identifier, HearingDTO.UpdateRequest request, User actor) {
+        Hearing hearing = resolveHearing(identifier);
 
         if (request.getStatus() != null) hearing.setStatus(request.getStatus());
         if (request.getVenue() != null && !request.getVenue().isBlank()) hearing.setVenue(request.getVenue());
@@ -172,12 +208,28 @@ public class HearingService {
 
         Hearing saved = hearingRepository.saveAndFlush(hearing);
 
+        CaseActivity activity = new CaseActivity(
+                saved.getCaseRecord(),
+                "HEARING_UPDATED",
+                actor,
+                actor != null ? actor.getName() : "ADMIN",
+                actor != null && actor.getRole() != null ? actor.getRole().name() : "ADMIN",
+                "Hearing " + saved.getHearingNumber() + " updated" +
+                        (request.getStatus() != null ? "; status=" + request.getStatus() : "")
+        );
+        activityRepository.save(activity);
+
         if (auditService != null) {
             auditService.recordEvent("HEARING_UPDATED", "HEARING", hearing.getHearingNumber(), actor,
                     "Hearing status/details updated to " + hearing.getStatus());
         }
 
         return HearingDTO.Response.fromEntity(saved);
+    }
+
+    @Transactional
+    public HearingDTO.Response updateHearing(Long id, HearingDTO.UpdateRequest request, User actor) {
+        return updateHearing(String.valueOf(id), request, actor);
     }
 
     private String generateUniqueHearingNumber() {

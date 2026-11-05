@@ -71,12 +71,13 @@ export const StudentDashboard = ({ onInspectCase = null }) => {
         setStudentGrievances(grievances);
 
         // Filter hearings involving this student
+        const studentCaseIds = new Set(allCases.map((c) => String(c.caseNumber || c.id)));
         const myHearings = hearingsRes.filter(
           (h) =>
             h.studentId === currentUser?.id ||
             h.studentName?.toLowerCase() === currentUser?.name?.toLowerCase() ||
-            h.caseId === 'CX-2026-0101' ||
-            h.caseId === 'CX-2026-0102'
+            studentCaseIds.has(String(h.caseId)) ||
+            studentCaseIds.has(String(h.caseNumber))
         );
         setStudentHearings(myHearings);
       } catch (err) {

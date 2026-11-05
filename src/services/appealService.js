@@ -191,6 +191,41 @@ class AppealService {
   }
 
   async getAppealById(appealId) {
+    if (getAuthToken()) {
+      try {
+        const resp = await apiClient.get(`/appeals/${appealId}`);
+        const a = resp?.data || resp;
+        if (a && (a.id || a.appealNumber)) {
+          return {
+            id: a.appealNumber || String(a.id),
+            numericId: a.id,
+            appealNumber: a.appealNumber,
+            caseId: String(a.caseId || ''),
+            caseNumber: a.caseNumber || `CX-${a.caseId || '001'}`,
+            caseTitle: a.caseTitle || `Disciplinary Matter (${a.caseNumber || 'CX-001'})`,
+            appellant: {
+              id: a.studentId || 1,
+              name: a.studentName || 'Student Appellant',
+              rollNo: a.studentRollNumber || '22CSE041',
+              email: a.studentEmail || 'student@civnexa.edu',
+              department: a.studentDepartment || 'Computer Science & Engineering',
+              departmentCode: 'CSE',
+            },
+            status: a.status || 'SUBMITTED',
+            statusLabel: a.status || 'Submitted',
+            grounds: [a.grounds || 'PROCEDURAL_DEFECT'],
+            groundsSummary: a.grounds || 'Procedural Reconsideration',
+            explanation: a.explanation || '',
+            reliefSought: a.reliefSought || '',
+            submittedAt: a.createdAt || new Date().toISOString(),
+            updatedAt: a.updatedAt || a.createdAt || new Date().toISOString(),
+            timeline: [],
+          };
+        }
+      } catch (e) {
+        console.warn('Backend getAppealById fallback to local', e);
+      }
+    }
     const items = this._getAllAppeals();
     return items.find((a) => a.id === appealId || a.appealNumber === appealId) || null;
   }
@@ -594,6 +629,19 @@ class AppealService {
       newStatus: outcome,
       explanation: justification || `Final decision authorized. Outcome: ${appeal.statusLabel}.`,
     });
+
+    if (getAuthToken()) {
+      try {
+        const targetId = appeal.numericId || appealId;
+        await apiClient.post(`/appeals/${targetId}/review`, {
+          status: outcome,
+          recommendation: appeal.recommendation?.recommendationText || justification,
+          finalOutcome: justification || outcome,
+        });
+      } catch (e) {
+        console.warn('Backend appeal determination sync skipped', e);
+      }
+    }
 
     this._saveAppeals(items);
 

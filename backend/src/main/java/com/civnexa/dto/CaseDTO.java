@@ -33,7 +33,6 @@ public class CaseDTO {
         private String incidentTime;
         private String location;
 
-        @NotBlank(message = "Summary is required")
         private String summary;
 
         private String description;
@@ -104,6 +103,7 @@ public class CaseDTO {
         public String getLocation() { return location; }
         public void setLocation(String location) { this.location = location; }
 
+        @NotBlank(message = "Summary is required")
         public String getSummary() {
             if (summary != null && !summary.isBlank()) return summary;
             return description;
@@ -120,6 +120,16 @@ public class CaseDTO {
             if (this.summary == null || this.summary.isBlank()) {
                 this.summary = description;
             }
+        }
+
+        @com.fasterxml.jackson.annotation.JsonSetter("isConfidential")
+        public void setJsonConfidential(boolean val) {
+            this.confidential = val;
+        }
+
+        @com.fasterxml.jackson.annotation.JsonSetter("isAnonymous")
+        public void setJsonAnonymous(boolean val) {
+            this.anonymous = val;
         }
         public boolean isConfidential() { return confidential; }
         public void setConfidential(boolean confidential) { this.confidential = confidential; }

@@ -36,13 +36,13 @@ public class AppealController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<AppealDTO.Response>>> getAppeals(
-            @RequestParam(value = "caseId", required = false) Long caseId) {
+            @RequestParam(value = "caseId", required = false) String caseId) {
         List<AppealDTO.Response> list = appealService.getAppeals(caseId);
         return ResponseEntity.ok(ApiResponse.ok(list, "Appeals list retrieved"));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<AppealDTO.Response>> getAppealById(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<AppealDTO.Response>> getAppealById(@PathVariable String id) {
         AppealDTO.Response response = appealService.getAppealById(id);
         return ResponseEntity.ok(ApiResponse.ok(response, "Appeal details retrieved"));
     }
@@ -50,7 +50,7 @@ public class AppealController {
     @PostMapping("/{id}/review")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD', 'COMMITTEE_MEMBER')")
     public ResponseEntity<ApiResponse<AppealDTO.Response>> reviewAppeal(
-            @PathVariable Long id,
+            @PathVariable String id,
             @Valid @RequestBody AppealDTO.ReviewRequest request,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User reviewer = principal != null ? principal.getUser() : null;

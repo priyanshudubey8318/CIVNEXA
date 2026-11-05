@@ -297,6 +297,82 @@ class AdminService {
   // 1. USER DIRECTORY MANAGEMENT
   // ==========================================
 
+  async syncUsersWithBackend() {
+    if (!getAuthToken()) return this.getUsers();
+    try {
+      const resp = await apiClient.get('/admin/users?size=100');
+      const pageData = resp?.data?.content || resp?.content || resp?.data || resp;
+      if (Array.isArray(pageData) && pageData.length > 0) {
+        const mapped = pageData.map((u) => ({
+          id: u.id ? String(u.id) : u.userReference,
+          numericId: u.id,
+          userReference: u.userReference,
+          name: u.name,
+          email: u.email,
+          role: u.role,
+          department: u.departmentName || u.departmentCode || 'General Administration',
+          departmentCode: u.departmentCode || 'GEN',
+          status: u.status || 'ACTIVE',
+          rollNo: u.rollNumber || '',
+          enrollmentNumber: u.enrollmentNumber || '',
+          course: u.course || '',
+          semester: u.semester || '',
+          section: u.section || '',
+          avatar: u.name ? u.name.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase() : 'US',
+        }));
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(mapped));
+        return mapped;
+      }
+    } catch (e) {
+      console.warn('Could not sync users from backend', e);
+    }
+    return this.getUsers();
+  }
+
+  async getPendingRegistrations() {
+    if (!getAuthToken()) return [];
+    try {
+      const resp = await apiClient.get('/admin/registrations/pending');
+      const pageData = resp?.data?.content || resp?.content || resp?.data || resp;
+      return Array.isArray(pageData) ? pageData : [];
+    } catch (e) {
+      console.warn('Failed to load pending registrations from backend', e);
+      return [];
+    }
+  }
+
+  async approveRegistration(userId) {
+    if (!userId) throw new Error('User ID is required');
+    const resp = await apiClient.post(`/admin/registrations/${userId}/approve`);
+    return resp?.data || resp;
+  }
+
+  async rejectRegistration(userId, reason) {
+    if (!userId) throw new Error('User ID is required');
+    const resp = await apiClient.post(`/admin/registrations/${userId}/reject`, { reason });
+    return resp?.data || resp;
+  }
+
+  async searchStudents(query = '') {
+    if (!getAuthToken()) {
+      const users = this.getUsers({ role: 'STUDENT' });
+      if (!query.trim()) return users;
+      const q = query.trim().toLowerCase();
+      return users.filter(u => u.name.toLowerCase().includes(q) || (u.rollNo && u.rollNo.toLowerCase().includes(q)) || u.email.toLowerCase().includes(q));
+    }
+    try {
+      const resp = await apiClient.get(`/admin/users/students?query=${encodeURIComponent(query)}`);
+      const data = resp?.data || resp;
+      return Array.isArray(data) ? data : [];
+    } catch (e) {
+      console.warn('Backend student search failed, fallback to local', e);
+      const users = this.getUsers({ role: 'STUDENT' });
+      if (!query.trim()) return users;
+      const q = query.trim().toLowerCase();
+      return users.filter(u => u.name.toLowerCase().includes(q) || (u.rollNo && u.rollNo.toLowerCase().includes(q)) || u.email.toLowerCase().includes(q));
+    }
+  }
+
   getUsers({ search = '', role = 'ALL', department = 'ALL', status = 'ALL' } = {}) {
     let users = [];
     try {
@@ -360,6 +436,30 @@ class AdminService {
       avatar: name.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase(),
     };
 
+    if (getAuthToken()) {
+      apiClient.post('/admin/users', {
+        name: newUser.name,
+        email: newUser.email,
+        role: newUser.role,
+        department: newUser.department,
+        password: 'TempPassword@123',
+        designation: newUser.designation,
+      }).then((resp) => {
+        const saved = resp?.data || resp;
+        if (saved?.id) {
+          newUser.numericId = saved.id;
+          newUser.userReference = saved.userReference;
+          newUser.id = String(saved.id);
+          const currentStore = JSON.parse(localStorage.getItem(USERS_STORAGE_KEY) || '[]');
+          const idx = currentStore.findIndex(u => u.email === newUser.email);
+          if (idx !== -1) {
+            currentStore[idx] = { ...currentStore[idx], ...newUser };
+            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(currentStore));
+          }
+        }
+      }).catch((e) => console.warn('Backend user creation notice', e));
+    }
+
     users.push(newUser);
     localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
 
@@ -389,6 +489,19 @@ class AdminService {
 
     users[idx] = { ...user, ...updates };
     localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+
+    if (getAuthToken()) {
+      const targetId = user.numericId || (!isNaN(Number(user.id)) ? Number(user.id) : null);
+      if (targetId) {
+        apiClient.put(`/admin/users/${targetId}`, {
+          name: updates.name || user.name,
+          email: updates.email || user.email,
+          role: updates.role || user.role,
+          department: updates.department || user.department,
+        }).catch((e) => console.warn('Backend user update notice', e));
+      }
+    }
+
     return users[idx];
   }
 
@@ -412,6 +525,16 @@ class AdminService {
     user.status = newStatus;
 
     localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+
+    if (getAuthToken()) {
+      const targetId = user.numericId || (!isNaN(Number(user.id)) ? Number(user.id) : null);
+      if (targetId) {
+        const endpoint = newStatus === 'ACTIVE'
+          ? `/admin/users/${targetId}/activate`
+          : `/admin/users/${targetId}/suspend`;
+        apiClient.post(endpoint).catch((e) => console.warn('Backend user status toggle notice', e));
+      }
+    }
 
     this.recordAuditLog({
       action: newStatus === 'ACTIVE' ? 'USER_ACTIVATED' : 'USER_DEACTIVATED',

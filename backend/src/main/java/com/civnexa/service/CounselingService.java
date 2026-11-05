@@ -73,6 +73,9 @@ public class CounselingService {
         if (request.getCaseId() != null) {
             caseRecord = caseRepository.findById(request.getCaseId()).orElse(null);
         }
+        if (caseRecord == null && request.getCaseNumber() != null) {
+            caseRecord = caseRepository.findByCaseNumber(request.getCaseNumber()).orElse(null);
+        }
 
         User counselor = null;
         if (request.getCounselorId() != null) {
@@ -127,17 +130,33 @@ public class CounselingService {
                 .collect(Collectors.toList());
     }
 
+    public CounselingReferral resolveReferral(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            throw new ApiException("Counseling referral identifier is required", HttpStatus.BAD_REQUEST);
+        }
+        try {
+            Long numericId = Long.parseLong(identifier.trim());
+            java.util.Optional<CounselingReferral> byId = referralRepository.findById(numericId);
+            if (byId.isPresent()) return byId.get();
+        } catch (NumberFormatException ignored) {}
+        return referralRepository.findByReferralNumber(identifier.trim())
+                .orElseThrow(() -> new ApiException("Counseling referral not found with identifier: " + identifier, HttpStatus.NOT_FOUND));
+    }
+
     @Transactional(readOnly = true)
-    public CounselingDTO.ReferralResponse getReferralById(Long id, User caller) {
-        CounselingReferral referral = referralRepository.findById(id)
-                .orElseThrow(() -> new ApiException("Counseling referral not found with ID: " + id, HttpStatus.NOT_FOUND));
+    public CounselingDTO.ReferralResponse getReferralById(String identifier, User caller) {
+        CounselingReferral referral = resolveReferral(identifier);
         return assembleReferral(referral, caller);
     }
 
+    @Transactional(readOnly = true)
+    public CounselingDTO.ReferralResponse getReferralById(Long id, User caller) {
+        return getReferralById(String.valueOf(id), caller);
+    }
+
     @Transactional
-    public CounselingDTO.ReferralResponse assignCounselor(Long id, CounselingDTO.AssignCounselorRequest request, User actor) {
-        CounselingReferral referral = referralRepository.findById(id)
-                .orElseThrow(() -> new ApiException("Counseling referral not found with ID: " + id, HttpStatus.NOT_FOUND));
+    public CounselingDTO.ReferralResponse assignCounselor(String identifier, CounselingDTO.AssignCounselorRequest request, User actor) {
+        CounselingReferral referral = resolveReferral(identifier);
 
         User counselor = userRepository.findById(request.getCounselorId())
                 .orElseThrow(() -> new ApiException("Counselor user not found", HttpStatus.BAD_REQUEST));
@@ -157,9 +176,13 @@ public class CounselingService {
     }
 
     @Transactional
-    public CounselingDTO.ReferralResponse updateStatus(Long id, CounselingDTO.ReferralStatusRequest request, User actor) {
-        CounselingReferral referral = referralRepository.findById(id)
-                .orElseThrow(() -> new ApiException("Counseling referral not found with ID: " + id, HttpStatus.NOT_FOUND));
+    public CounselingDTO.ReferralResponse assignCounselor(Long id, CounselingDTO.AssignCounselorRequest request, User actor) {
+        return assignCounselor(String.valueOf(id), request, actor);
+    }
+
+    @Transactional
+    public CounselingDTO.ReferralResponse updateStatus(String identifier, CounselingDTO.ReferralStatusRequest request, User actor) {
+        CounselingReferral referral = resolveReferral(identifier);
 
         referral.setStatus(request.getStatus());
         CounselingReferral saved = referralRepository.saveAndFlush(referral);
@@ -173,9 +196,13 @@ public class CounselingService {
     }
 
     @Transactional
-    public CounselingDTO.SessionResponse createSession(Long referralId, CounselingDTO.CreateSessionRequest request, User actor) {
-        CounselingReferral referral = referralRepository.findById(referralId)
-                .orElseThrow(() -> new ApiException("Counseling referral not found with ID: " + referralId, HttpStatus.NOT_FOUND));
+    public CounselingDTO.ReferralResponse updateStatus(Long id, CounselingDTO.ReferralStatusRequest request, User actor) {
+        return updateStatus(String.valueOf(id), request, actor);
+    }
+
+    @Transactional
+    public CounselingDTO.SessionResponse createSession(String identifier, CounselingDTO.CreateSessionRequest request, User actor) {
+        CounselingReferral referral = resolveReferral(identifier);
 
         // Enforce counselor or coordinator authorization
         boolean isAuthorized = actor != null && (
@@ -206,6 +233,11 @@ public class CounselingService {
         }
 
         return CounselingDTO.SessionResponse.fromEntity(saved, true);
+    }
+
+    @Transactional
+    public CounselingDTO.SessionResponse createSession(Long referralId, CounselingDTO.CreateSessionRequest request, User actor) {
+        return createSession(String.valueOf(referralId), request, actor);
     }
 
     private CounselingDTO.ReferralResponse assembleReferral(CounselingReferral referral, User caller) {

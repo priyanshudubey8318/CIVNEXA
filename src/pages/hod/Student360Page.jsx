@@ -35,6 +35,7 @@ import { useToast } from '../../context/ToastContext';
 import { MOCK_STUDENTS, searchStudents } from '../../constants/studentDirectory';
 import caseService from '../../services/caseService';
 import counselingService from '../../services/counselingService';
+import adminService from '../../services/adminService';
 
 /**
  * Student360Page Component (/hod/student-360)
@@ -56,12 +57,39 @@ export const Student360Page = () => {
 
   // Search autocomplete
   useEffect(() => {
+    let isMounted = true;
     if (searchQuery.trim().length > 1) {
-      const results = searchStudents(searchQuery);
-      setSearchResults(results);
+      const local = searchStudents(searchQuery);
+      setSearchResults(local);
+      adminService.searchStudents(searchQuery).then((remote) => {
+        if (!isMounted) return;
+        if (Array.isArray(remote) && remote.length > 0) {
+          const mapped = remote.map((s) => ({
+            id: s.id || `STU-${s.id}`,
+            numericId: s.id,
+            name: s.name,
+            rollNo: s.rollNo || s.email?.split('@')[0]?.toUpperCase() || 'N/A',
+            enrollmentNo: s.enrollmentNo || `ENR-${s.id}`,
+            email: s.email,
+            department: s.department || 'Computer Science & Engineering',
+            departmentCode: s.departmentCode || 'CSE',
+            course: s.course || 'Undergraduate Program',
+            semester: s.semester || 'Current Semester',
+            section: 'Section A',
+            cgpa: 8.0,
+            hostel: 'Campus Residence Hall',
+            phone: '+91 98765 43210',
+            avatar: s.name ? s.name.substring(0, 2).toUpperCase() : 'ST',
+          }));
+          const localRolls = new Set(local.map((l) => (l.rollNo || '').toLowerCase()));
+          const unique = mapped.filter((m) => !localRolls.has((m.rollNo || '').toLowerCase()));
+          setSearchResults([...local, ...unique]);
+        }
+      }).catch(() => {});
     } else {
       setSearchResults([]);
     }
+    return () => { isMounted = false; };
   }, [searchQuery]);
 
   // Load student dossier when selectedStudent changes

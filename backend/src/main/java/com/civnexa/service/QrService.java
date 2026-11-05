@@ -313,9 +313,18 @@ public class QrService {
     // =========================================================================
 
     @Transactional
-    public String getOrCreateCaseTrackingQr(Long caseId, User actor) {
-        CaseRecord c = caseRepository.findById(caseId)
-                .orElseThrow(() -> new ApiException("Case not found with id: " + caseId, HttpStatus.NOT_FOUND));
+    public String getOrCreateCaseTrackingQr(String caseIdentifier, User actor) {
+        CaseRecord c = null;
+        try {
+            Long numericId = Long.parseLong(caseIdentifier.trim());
+            c = caseRepository.findById(numericId).orElse(null);
+        } catch (NumberFormatException ignored) {}
+        if (c == null) {
+            c = caseRepository.findByCaseNumber(caseIdentifier.trim()).orElse(null);
+        }
+        if (c == null) {
+            throw new ApiException("Case not found with identifier: " + caseIdentifier, HttpStatus.NOT_FOUND);
+        }
 
         if (c.getQrTrackingToken() == null || c.getQrTrackingToken().trim().isEmpty()) {
             c.setQrTrackingToken(generateOpaqueToken("CX-TRK"));
@@ -323,6 +332,11 @@ public class QrService {
         }
 
         return c.getQrTrackingToken();
+    }
+
+    @Transactional
+    public String getOrCreateCaseTrackingQr(Long caseId, User actor) {
+        return getOrCreateCaseTrackingQr(String.valueOf(caseId), actor);
     }
 
     @Transactional(readOnly = true)

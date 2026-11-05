@@ -35,6 +35,9 @@ export const UserManagementPage = () => {
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [departmentFilter, setDepartmentFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [activeTab, setActiveTab] = useState('directory'); // 'directory' | 'pending'
+  const [pendingUsers, setPendingUsers] = useState([]);
+  const [isPendingLoading, setIsPendingLoading] = useState(false);
 
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -63,9 +66,52 @@ export const UserManagementPage = () => {
     setUsers(list);
   };
 
+  const loadPendingRegistrations = async () => {
+    setIsPendingLoading(true);
+    try {
+      const list = await adminService.getPendingRegistrations();
+      setPendingUsers(list);
+    } catch (err) {
+      console.warn('Could not load pending registrations', err);
+    } finally {
+      setIsPendingLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    adminService.syncUsersWithBackend().then(() => {
+      loadUsers();
+    });
+    loadPendingRegistrations();
+  }, []);
+
   useEffect(() => {
     loadUsers();
   }, [searchQuery, roleFilter, departmentFilter, statusFilter]);
+
+  const handleApprove = async (id, name) => {
+    try {
+      await adminService.approveRegistration(id);
+      toast.success(`Account for ${name} has been approved and activated.`);
+      loadPendingRegistrations();
+      await adminService.syncUsersWithBackend();
+      loadUsers();
+    } catch (err) {
+      toast.error(err.message || 'Failed to approve account.');
+    }
+  };
+
+  const handleReject = async (id, name) => {
+    const reason = window.prompt(`Enter reason for rejecting registration of ${name}:`, 'Roster verification could not be confirmed');
+    if (!reason) return;
+    try {
+      await adminService.rejectRegistration(id, reason);
+      toast.info(`Registration for ${name} rejected.`);
+      loadPendingRegistrations();
+    } catch (err) {
+      toast.error(err.message || 'Failed to reject registration.');
+    }
+  };
 
   const handleCreateUser = (e) => {
     e.preventDefault();
@@ -194,7 +240,108 @@ export const UserManagementPage = () => {
       }
       />
 
-      {/* Filter and Search Bar */}
+      {/* Navigation Tabs */}
+      <div className="d-flex align-items-center gap-2 mb-4 border-bottom pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('directory')}
+          className={`btn btn-sm ${activeTab === 'directory' ? 'btn-primary' : 'btn-outline-secondary'}`}
+        >
+          Active Directory ({users.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('pending');
+            loadPendingRegistrations();
+          }}
+          className={`btn btn-sm d-flex align-items-center gap-1.5 ${activeTab === 'pending' ? 'btn-primary' : 'btn-outline-secondary'}`}
+        >
+          <span>Pending Approvals</span>
+          {pendingUsers.length > 0 && (
+            <span className="badge bg-danger rounded-pill">{pendingUsers.length}</span>
+          )}
+        </button>
+      </div>
+
+      {activeTab === 'pending' ? (
+        <div className="cx-card mb-4">
+          <div className="cx-card-header d-flex justify-content-between align-items-center">
+            <h2 className="h6 mb-0 fw-bold">Student Registrations Awaiting Institutional Approval</h2>
+            <button
+              type="button"
+              onClick={loadPendingRegistrations}
+              className="btn btn-sm btn-outline-secondary"
+            >
+              <RotateCcw size={13} className="me-1" /> Refresh
+            </button>
+          </div>
+          <div className="cx-card-body p-0">
+            {isPendingLoading ? (
+              <div className="p-4 text-center text-secondary">Loading pending student registrations...</div>
+            ) : pendingUsers.length === 0 ? (
+              <div className="p-4 text-center text-muted">
+                <CheckCircle2 size={32} className="text-success mb-2 d-block mx-auto" />
+                <p className="mb-0 fw-semibold">No student registrations pending approval.</p>
+                <small className="text-secondary">All verified student registrations have been reviewed.</small>
+              </div>
+            ) : (
+              <div className="table-responsive">
+                <table className="cx-table align-middle">
+                  <thead>
+                    <tr>
+                      <th>Student Name</th>
+                      <th>Roll Number</th>
+                      <th>Department</th>
+                      <th>Email</th>
+                      <th>Registration Date</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pendingUsers.map((u) => (
+                      <tr key={u.id}>
+                        <td>
+                          <strong>{u.name}</strong>
+                          <span className="badge bg-light text-secondary ms-2">{u.userReference}</span>
+                        </td>
+                        <td>{u.rollNumber || '—'}</td>
+                        <td>{u.departmentName || u.departmentCode || '—'}</td>
+                        <td>{u.email}</td>
+                        <td>{u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—'}</td>
+                        <td>
+                          <div className="d-flex align-items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleApprove(u.id, u.name)}
+                              className="btn btn-sm btn-success py-1 px-2.5 d-flex align-items-center gap-1"
+                              style={{ fontSize: '0.75rem' }}
+                            >
+                              <UserCheck size={14} />
+                              <span>Approve</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleReject(u.id, u.name)}
+                              className="btn btn-sm btn-outline-danger py-1 px-2.5 d-flex align-items-center gap-1"
+                              style={{ fontSize: '0.75rem' }}
+                            >
+                              <UserX size={14} />
+                              <span>Reject</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Filter and Search Bar */}
       <div className="cx-card p-3 mb-4">
         <div className="row g-2 align-items-center">
           <div className="col-12 col-md-5">
@@ -367,6 +514,8 @@ export const UserManagementPage = () => {
           </div>
         </div>
       </div>
+      </>
+      )}
 
       {/* Create / Edit User Modal */}
       {(isCreateModalOpen || isEditModalOpen) && (
