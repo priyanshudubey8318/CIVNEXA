@@ -3,6 +3,7 @@
 
 import caseService from './caseService';
 import { apiClient, getAuthToken } from './apiClient.js';
+import { isExplicitMockMode } from './environment.js';
 
 const STORAGE_KEY = 'civnexa_hearings_store';
 
@@ -377,23 +378,42 @@ export const hearingService = {
       outcome: null,
     };
 
-    if (getAuthToken()) {
-      try {
-        const resp = await apiClient.post('/hearings', {
-          caseId: caseId || caseNumber,
-          hearingDate: `${date}T${time}:00`,
-          venue: venue,
-          hearingMode: mode.toUpperCase().replace('-', '_'),
-          instructions: remarks,
-        });
-        const saved = resp?.data || resp;
-        if (saved?.id) {
-          newHearing.numericId = saved.id;
-          newHearing.hearingNumber = saved.hearingNumber || newHearing.hearingNumber;
-        }
-      } catch (e) {
-        console.warn('Backend hearing scheduling skipped', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required. Please sign in to schedule a hearing.');
       }
+      const resp = await apiClient.post('/hearings', {
+        caseId: caseId || caseNumber,
+        hearingDate: `${date}T${time}:00`,
+        venue: venue,
+        hearingMode: mode.toUpperCase().replace('-', '_'),
+        instructions: remarks,
+      });
+      const saved = resp?.data || resp;
+      if (saved?.id) {
+        newHearing.numericId = saved.id;
+        newHearing.hearingNumber = saved.hearingNumber || newHearing.hearingNumber;
+        newHearing.id = saved.hearingNumber || newHearing.id;
+      }
+      items.push(newHearing);
+      saveHearings(items);
+      currentHearings = items;
+
+      try {
+        await caseService.scheduleHearing(caseId, {
+          date,
+          time,
+          venue,
+          mode,
+          authorities: committeeMembers,
+          notes: remarks,
+          scheduledBy,
+        });
+      } catch (e) {
+        console.warn('Sync with caseService notice:', e.message);
+      }
+
+      return newHearing;
     }
 
     items.push(newHearing);
@@ -494,17 +514,19 @@ export const hearingService = {
       },
     ];
 
-    if (getAuthToken()) {
-      try {
-        const targetId = items[index].numericId || hearingId;
-        await apiClient.put(`/hearings/${targetId}`, {
-          venue: venue || items[index].venue,
-          status: 'RESCHEDULED',
-          remarks: `Rescheduled to ${date} at ${time}. Reason: ${reason || 'Administrative adjustment'}`,
-        });
-      } catch (e) {
-        console.warn('Backend hearing rescheduling sync skipped', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to reschedule a hearing.');
       }
+      const targetId = items[index].numericId || hearingId;
+      await apiClient.put(`/hearings/${targetId}`, {
+        venue: venue || items[index].venue,
+        status: 'RESCHEDULED',
+        remarks: `Rescheduled to ${date} at ${time}. Reason: ${reason || 'Administrative adjustment'}`,
+      });
+      saveHearings(items);
+      currentHearings = items;
+      return items[index];
     }
 
     saveHearings(items);
@@ -644,16 +666,18 @@ export const hearingService = {
       items[index].status = 'AWAITING_MINUTES';
     }
 
-    if (getAuthToken()) {
-      try {
-        const targetId = items[index].numericId || hearingId;
-        await apiClient.put(`/hearings/${targetId}`, {
-          minutesDraft: summary.trim(),
-          status: isDraft ? 'AWAITING_MINUTES' : 'COMPLETED',
-        });
-      } catch (e) {
-        console.warn('Backend hearing minutes sync skipped', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to save hearing minutes.');
       }
+      const targetId = items[index].numericId || hearingId;
+      await apiClient.put(`/hearings/${targetId}`, {
+        minutesDraft: summary.trim(),
+        status: isDraft ? 'AWAITING_MINUTES' : 'COMPLETED',
+      });
+      saveHearings(items);
+      currentHearings = items;
+      return minutesRecord;
     }
 
     saveHearings(items);
@@ -699,17 +723,19 @@ export const hearingService = {
     items[index].outcomeRecordedAt = nowIso;
     items[index].status = 'COMPLETED';
 
-    if (getAuthToken()) {
-      try {
-        const targetId = items[index].numericId || hearingId;
-        await apiClient.put(`/hearings/${targetId}`, {
-          outcome: outcome,
-          remarks: notes.trim(),
-          status: 'COMPLETED',
-        });
-      } catch (e) {
-        console.warn('Backend hearing outcome sync skipped', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to record hearing outcome.');
       }
+      const targetId = items[index].numericId || hearingId;
+      await apiClient.put(`/hearings/${targetId}`, {
+        outcome: outcome,
+        remarks: notes.trim(),
+        status: 'COMPLETED',
+      });
+      saveHearings(items);
+      currentHearings = items;
+      return items[index];
     }
 
     saveHearings(items);

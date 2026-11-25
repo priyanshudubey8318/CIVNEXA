@@ -1,6 +1,7 @@
 // Evidence Vault & Chain of Custody Service for CIVNEXA Phase FE-4
 // Manages evidence inspection, status updates, Web Crypto SHA-256 verification, and audit logging.
 import { apiClient, getAuthToken } from './apiClient.js';
+import { isExplicitMockMode } from './environment.js';
 
 const STORAGE_KEY = 'civnexa_evidence_vault';
 
@@ -215,15 +216,17 @@ export const evidenceService = {
       custodyEntry,
     ];
 
-    if (getAuthToken()) {
-      try {
-        await apiClient.post(`/evidence/${id}/review`, {
-          reviewStatus: reviewStatus === 'REVIEWED' ? 'ACCEPTED' : (reviewStatus === 'FLAGGED' ? 'REJECTED' : 'PENDING'),
-          verificationNotes: reviewNotes || 'Review decision recorded',
-        });
-      } catch (e) {
-        console.warn('Backend evidence review status sync skipped', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to review evidence.');
       }
+      await apiClient.post(`/evidence/${id}/review`, {
+        reviewStatus: reviewStatus === 'REVIEWED' ? 'ACCEPTED' : (reviewStatus === 'FLAGGED' ? 'REJECTED' : 'PENDING'),
+        verificationNotes: reviewNotes || 'Review decision recorded',
+      });
+      saveEvidence(items);
+      currentEvidence = items;
+      return items[index];
     }
 
     saveEvidence(items);
@@ -323,7 +326,10 @@ export const evidenceService = {
     const formData = new FormData();
     formData.append('caseId', caseId);
     formData.append('file', file);
-    if (getAuthToken()) {
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to upload evidence.');
+      }
       const response = await apiClient.post('/evidence/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });

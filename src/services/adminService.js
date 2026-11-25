@@ -7,6 +7,7 @@ import { CASE_CATEGORIES } from '../constants/caseConfig';
 import { MOCK_USERS } from '../constants/demoUsers';
 import caseService from './caseService';
 import { apiClient, getAuthToken } from './apiClient';
+import { isExplicitMockMode } from './environment';
 
 const USERS_STORAGE_KEY = 'civnexa_admin_users';
 const DEPTS_STORAGE_KEY = 'civnexa_admin_depts';
@@ -415,6 +416,41 @@ class AdminService {
     if (!email || !email.trim() || !email.includes('@')) throw new Error('Valid official email is required.');
     if (!role) throw new Error('Role assignment is required.');
 
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to create a user account.');
+      }
+      return apiClient.post('/admin/users', {
+        name: name.trim(),
+        email: email.trim().toLowerCase(),
+        role: role,
+        department: department || 'General Administration',
+        password: 'TempPassword@123',
+        designation: designation || role,
+        rollNumber: role === 'STUDENT' ? (employeeId || `STU-${Date.now().toString().slice(-4)}`) : null,
+      }).then((resp) => {
+        const saved = resp?.data || resp;
+        const newUser = {
+          id: String(saved?.id || `USR-${Date.now().toString().slice(-4)}`),
+          numericId: saved?.id,
+          userReference: saved?.userReference,
+          name: saved?.name || name.trim(),
+          email: saved?.email || email.trim().toLowerCase(),
+          role: saved?.role || role,
+          department: saved?.departmentName || department || 'General Administration',
+          departmentCode: saved?.departmentCode || 'GEN',
+          designation: designation || role,
+          employeeId: employeeId || saved?.rollNumber || `EMP-${Math.floor(1000 + Math.random() * 9000)}`,
+          status: saved?.status || 'ACTIVE',
+          avatar: (saved?.name || name).split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase(),
+        };
+        const users = this.getUsers();
+        users.push(newUser);
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+        return newUser;
+      });
+    }
+
     const users = this.getUsers();
 
     // Check duplicate email
@@ -435,30 +471,6 @@ class AdminService {
       status: 'ACTIVE',
       avatar: name.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase(),
     };
-
-    if (getAuthToken()) {
-      apiClient.post('/admin/users', {
-        name: newUser.name,
-        email: newUser.email,
-        role: newUser.role,
-        department: newUser.department,
-        password: 'TempPassword@123',
-        designation: newUser.designation,
-      }).then((resp) => {
-        const saved = resp?.data || resp;
-        if (saved?.id) {
-          newUser.numericId = saved.id;
-          newUser.userReference = saved.userReference;
-          newUser.id = String(saved.id);
-          const currentStore = JSON.parse(localStorage.getItem(USERS_STORAGE_KEY) || '[]');
-          const idx = currentStore.findIndex(u => u.email === newUser.email);
-          if (idx !== -1) {
-            currentStore[idx] = { ...currentStore[idx], ...newUser };
-            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(currentStore));
-          }
-        }
-      }).catch((e) => console.warn('Backend user creation notice', e));
-    }
 
     users.push(newUser);
     localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
@@ -487,20 +499,29 @@ class AdminService {
       if (dup) throw new Error(`Email "${updates.email}" is already used by another account.`);
     }
 
-    users[idx] = { ...user, ...updates };
-    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
-
-    if (getAuthToken()) {
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to update user details.');
+      }
       const targetId = user.numericId || (!isNaN(Number(user.id)) ? Number(user.id) : null);
       if (targetId) {
-        apiClient.put(`/admin/users/${targetId}`, {
+        return apiClient.put(`/admin/users/${targetId}`, {
           name: updates.name || user.name,
           email: updates.email || user.email,
           role: updates.role || user.role,
           department: updates.department || user.department,
-        }).catch((e) => console.warn('Backend user update notice', e));
+          designation: updates.designation || user.designation,
+          status: updates.status || user.status,
+        }).then(() => {
+          users[idx] = { ...user, ...updates };
+          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+          return users[idx];
+        });
       }
     }
+
+    users[idx] = { ...user, ...updates };
+    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
 
     return users[idx];
   }
@@ -522,19 +543,26 @@ class AdminService {
 
     const currentStatus = user.status || 'ACTIVE';
     const newStatus = currentStatus === 'ACTIVE' ? 'DEACTIVATED' : 'ACTIVE';
-    user.status = newStatus;
 
-    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
-
-    if (getAuthToken()) {
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to modify user status.');
+      }
       const targetId = user.numericId || (!isNaN(Number(user.id)) ? Number(user.id) : null);
       if (targetId) {
         const endpoint = newStatus === 'ACTIVE'
           ? `/admin/users/${targetId}/activate`
           : `/admin/users/${targetId}/suspend`;
-        apiClient.post(endpoint).catch((e) => console.warn('Backend user status toggle notice', e));
+        return apiClient.post(endpoint).then(() => {
+          user.status = newStatus;
+          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+          return user;
+        });
       }
     }
+
+    user.status = newStatus;
+    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
 
     this.recordAuditLog({
       action: newStatus === 'ACTIVE' ? 'USER_ACTIVATED' : 'USER_DEACTIVATED',

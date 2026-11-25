@@ -113,10 +113,10 @@ export const UserManagementPage = () => {
     }
   };
 
-  const handleCreateUser = (e) => {
+  const handleCreateUser = async (e) => {
     e.preventDefault();
     try {
-      adminService.createUser({
+      await adminService.createUser({
         name: formName,
         email: formEmail,
         role: formRole,
@@ -136,10 +136,10 @@ export const UserManagementPage = () => {
     }
   };
 
-  const handleEditUser = (e) => {
+  const handleEditUser = async (e) => {
     e.preventDefault();
     try {
-      adminService.updateUser(editingUser.id, {
+      await adminService.updateUser(editingUser.id, {
         name: formName,
         email: formEmail,
         role: formRole,
@@ -156,9 +156,9 @@ export const UserManagementPage = () => {
     }
   };
 
-  const handleToggleStatus = (user) => {
+  const handleToggleStatus = async (user) => {
     try {
-      const updated = adminService.toggleUserStatus(user.id, currentUser);
+      const updated = await adminService.toggleUserStatus(user.id, currentUser);
       toast.success(`User ${user.name} is now ${updated.status}.`);
       loadUsers();
     } catch (err) {

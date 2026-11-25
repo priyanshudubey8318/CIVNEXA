@@ -54,7 +54,7 @@ public class CaseController {
         return ResponseEntity.ok(ApiResponse.ok(response, "Case retrieved successfully"));
     }
 
-    @RequestMapping(value = "/{id}/status", method = {RequestMethod.POST, RequestMethod.PATCH})
+    @RequestMapping(value = "/{id}/status", method = {RequestMethod.POST, RequestMethod.PATCH, RequestMethod.PUT})
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD', 'COORDINATOR', 'COMMITTEE_MEMBER')")
     public ResponseEntity<ApiResponse<CaseDTO.DetailResponse>> updateStatus(
             @PathVariable String id,

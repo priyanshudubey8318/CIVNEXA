@@ -5,6 +5,7 @@
 import { APPEAL_GROUNDS, APPEAL_STATUSES } from '../constants/appealConfig';
 import caseService from './caseService';
 import { apiClient, getAuthToken } from './apiClient.js';
+import { isExplicitMockMode } from './environment.js';
 
 const STORAGE_KEY = 'civnexa_appeals_store';
 
@@ -346,23 +347,36 @@ class AppealService {
       ],
     };
 
-    if (getAuthToken()) {
-      try {
-        const resp = await apiClient.post('/appeals', {
-          caseId: !isNaN(Number(caseId)) ? Number(caseId) : null,
-          caseNumber: caseNumber || (typeof caseId === 'string' ? caseId : null),
-          grounds: groundsSummary,
-          explanation: explanation.trim(),
-          reliefSought: reliefSought || 'Reconsideration of sanction',
-        });
-        const saved = resp?.data || resp;
-        if (saved?.id) {
-          newAppeal.numericId = saved.id;
-          newAppeal.appealNumber = saved.appealNumber || newAppeal.appealNumber;
-        }
-      } catch (e) {
-        console.warn('Backend appeal submission skipped', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required. Please sign in to lodge an appeal.');
       }
+      const resp = await apiClient.post('/appeals', {
+        caseId: !isNaN(Number(caseId)) ? Number(caseId) : null,
+        caseNumber: caseNumber || (typeof caseId === 'string' ? caseId : null),
+        grounds: groundsSummary,
+        explanation: explanation.trim(),
+        reliefSought: reliefSought || 'Reconsideration of sanction',
+      });
+      const saved = resp?.data || resp;
+      if (saved?.id) {
+        newAppeal.numericId = saved.id;
+        newAppeal.appealNumber = saved.appealNumber || newAppeal.appealNumber;
+        newAppeal.id = saved.appealNumber || newAppeal.id;
+      }
+      items.unshift(newAppeal);
+      this._saveAppeals(items);
+
+      try {
+        await caseService.addInvestigationNote(caseId, {
+          author: 'System Registrar',
+          noteText: `Notice: Formal Student Appeal ${appealNumber} registered against this case determination on grounds: ${groundsSummary}. Original decision preserved pending appellate review.`,
+        });
+      } catch (e) {
+        console.warn('Could not post notice to parent case', e);
+      }
+
+      return newAppeal;
     }
 
     items.unshift(newAppeal);
@@ -630,17 +644,28 @@ class AppealService {
       explanation: justification || `Final decision authorized. Outcome: ${appeal.statusLabel}.`,
     });
 
-    if (getAuthToken()) {
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to record appeal outcome.');
+      }
+      const targetId = appeal.numericId || appealId;
+      await apiClient.post(`/appeals/${targetId}/review`, {
+        status: outcome,
+        recommendation: appeal.recommendation?.recommendationText || justification,
+        finalOutcome: justification || outcome,
+      });
+      this._saveAppeals(items);
+
       try {
-        const targetId = appeal.numericId || appealId;
-        await apiClient.post(`/appeals/${targetId}/review`, {
-          status: outcome,
-          recommendation: appeal.recommendation?.recommendationText || justification,
-          finalOutcome: justification || outcome,
+        await caseService.addInvestigationNote(appeal.caseId, {
+          author: 'Appellate Authority',
+          noteText: `Appellate Determination Recorded for ${appeal.appealNumber}: ${appeal.statusLabel}. ${justification || ''}`,
         });
       } catch (e) {
-        console.warn('Backend appeal determination sync skipped', e);
+        console.warn('Could not post determination to parent case', e);
       }
+
+      return appeal;
     }
 
     this._saveAppeals(items);

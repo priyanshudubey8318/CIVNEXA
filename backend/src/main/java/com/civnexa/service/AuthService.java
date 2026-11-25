@@ -888,6 +888,9 @@ public class AuthService {
         }
 
         RoleType role = request.getRole() != null ? request.getRole() : RoleType.STUDENT;
+        if (role == RoleType.SUPER_ADMIN && (actor == null || actor.getRole() != RoleType.SUPER_ADMIN)) {
+            throw new ApiException("Only Super Administrators can create Super Administrator accounts", HttpStatus.FORBIDDEN);
+        }
 
         User user = new User();
         user.setUserReference(generateUniqueUserReference(resolvePrefix(role)));
@@ -933,6 +936,10 @@ public class AuthService {
             user.setEmail(normalizedEmail);
         }
         if (request.getRole() != null) {
+            if ((request.getRole() == RoleType.SUPER_ADMIN || user.getRole() == RoleType.SUPER_ADMIN)
+                    && (actor == null || actor.getRole() != RoleType.SUPER_ADMIN)) {
+                throw new ApiException("Only Super Administrators can create or modify Super Administrator accounts", HttpStatus.FORBIDDEN);
+            }
             user.setRole(request.getRole());
         }
         if (request.getDepartmentId() != null) {

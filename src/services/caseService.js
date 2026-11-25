@@ -2,6 +2,7 @@
 // Phase FE-3: Verification Queue, Incident Creation, Grievance Submission, Investigation & Hearings
 import { runStorageMigration } from './storageMigration.js';
 import { apiClient, getAuthToken } from './apiClient.js';
+import { isExplicitMockMode } from './environment.js';
 
 // Run targeted migration to clear old demo fixtures from storage
 runStorageMigration();
@@ -482,29 +483,31 @@ export const caseService = {
       ],
     };
 
-    if (getAuthToken()) {
-      try {
-        const backendResp = await apiClient.post('/cases', {
-          title: title.trim(),
-          summary: description.trim(),
-          description: description.trim(),
-          category: categoryKey || category || 'GENERAL_MISCONDUCT',
-          priority: priority || 'MEDIUM',
-          incidentDate: incidentDate || new Date().toISOString().split('T')[0],
-          location: location || 'Campus Main Ground',
-          confidential: Boolean(isConfidential),
-          studentInstitutionalId: student?.rollNo || student?.institutionalId || '22CSE041',
-          departmentName: student?.department || department || 'Computer Science & Engineering',
-        });
-        const saved = backendResp?.data || backendResp;
-        if (saved?.id) {
-          newCase.numericId = saved.id;
-          newCase.caseNumber = saved.caseNumber || newCase.caseNumber;
-          newCase.id = saved.caseNumber || newCase.id;
-        }
-      } catch (e) {
-        console.warn('Backend case creation notice', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required. Please sign in to create a case.');
       }
+      const backendResp = await apiClient.post('/cases', {
+        title: title.trim(),
+        summary: description.trim(),
+        description: description.trim(),
+        category: categoryKey || category || 'GENERAL_MISCONDUCT',
+        priority: priority || 'MEDIUM',
+        incidentDate: incidentDate || new Date().toISOString().split('T')[0],
+        location: location || 'Campus Main Ground',
+        confidential: Boolean(isConfidential),
+        studentInstitutionalId: student?.rollNo || student?.institutionalId || '22CSE041',
+        departmentName: student?.department || 'Computer Science & Engineering',
+      });
+      const saved = backendResp?.data || backendResp;
+      if (saved?.id) {
+        newCase.numericId = saved.id;
+        newCase.caseNumber = saved.caseNumber || newCase.caseNumber;
+        newCase.id = saved.caseNumber || newCase.id;
+      }
+      currentCases.unshift(newCase);
+      saveCases(currentCases);
+      return newCase;
     }
 
     currentCases.unshift(newCase);
@@ -659,30 +662,32 @@ export const caseService = {
     const studentRoll = studentInfo?.rollNo || reporter?.rollNo || reporter?.institutionalId || '22CSE041';
     const deptName = reporter?.department || 'Computer Science & Engineering';
 
-    if (getAuthToken()) {
-      try {
-        const backendResp = await apiClient.post('/cases', {
-          title: subject.trim(),
-          summary: description.trim(),
-          description: description.trim(),
-          category: categoryKey || category || 'FACILITIES_INFRASTRUCTURE',
-          priority: resolvedPriority,
-          incidentDate: incidentDate || new Date().toISOString().split('T')[0],
-          location: location || 'Campus Facilities',
-          confidential: Boolean(isAnonymous),
-          anonymous: Boolean(isAnonymous),
-          studentInstitutionalId: studentRoll,
-          departmentName: deptName,
-        });
-        const saved = backendResp?.data || backendResp;
-        if (saved?.id) {
-          newGrievance.numericId = saved.id;
-          newGrievance.caseNumber = saved.caseNumber || newGrievance.caseNumber;
-          newGrievance.id = saved.caseNumber || newGrievance.id;
-        }
-      } catch (e) {
-        console.warn('Backend grievance creation notice', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required. Please sign in to submit a grievance.');
       }
+      const backendResp = await apiClient.post('/cases', {
+        title: subject.trim(),
+        summary: description.trim(),
+        description: description.trim(),
+        category: categoryKey || category || 'FACILITIES_INFRASTRUCTURE',
+        priority: resolvedPriority,
+        incidentDate: incidentDate || new Date().toISOString().split('T')[0],
+        location: location || 'Campus Facilities',
+        confidential: Boolean(isAnonymous),
+        anonymous: Boolean(isAnonymous),
+        studentInstitutionalId: studentRoll,
+        departmentName: deptName,
+      });
+      const saved = backendResp?.data || backendResp;
+      if (saved?.id) {
+        newGrievance.numericId = saved.id;
+        newGrievance.caseNumber = saved.caseNumber || newGrievance.caseNumber;
+        newGrievance.id = saved.caseNumber || newGrievance.id;
+      }
+      currentCases.unshift(newGrievance);
+      saveCases(currentCases);
+      return newGrievance;
     }
 
     currentCases.unshift(newGrievance);
@@ -770,15 +775,17 @@ export const caseService = {
       ],
     };
 
-    if (getAuthToken()) {
-      try {
-        await apiClient.post(`/cases/${caseId}/status`, {
-          status: newStatus,
-          remarks: notes || reason || actionDetails,
-        });
-      } catch (e) {
-        console.warn('Backend verify case notice', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to verify cases.');
       }
+      await apiClient.post(`/cases/${caseId}/status`, {
+        status: newStatus,
+        remarks: notes || reason || actionDetails,
+      });
+      currentCases[index] = updatedCase;
+      saveCases(currentCases);
+      return updatedCase;
     }
 
     currentCases[index] = updatedCase;
@@ -851,17 +858,19 @@ export const caseService = {
       ],
     };
 
-    if (getAuthToken()) {
-      try {
-        const targetUserId = assignee.numericId || (!isNaN(Number(assignee.id)) ? Number(assignee.id) : null);
-        if (targetUserId) {
-          await apiClient.post(`/cases/${caseId}/assign`, {
-            assignedToUserId: targetUserId,
-          });
-        }
-      } catch (e) {
-        console.warn('Backend assign case notice', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to assign cases.');
       }
+      const targetUserId = assignee.numericId || (!isNaN(Number(assignee.id)) ? Number(assignee.id) : null);
+      if (targetUserId) {
+        await apiClient.post(`/cases/${caseId}/assign`, {
+          assignedToUserId: targetUserId,
+        });
+      }
+      currentCases[index] = updatedCase;
+      saveCases(currentCases);
+      return updatedCase;
     }
 
     currentCases[index] = updatedCase;
@@ -916,15 +925,17 @@ export const caseService = {
       ],
     };
 
-    if (getAuthToken()) {
-      try {
-        await apiClient.post(`/cases/${caseId}/notes`, {
-          content: noteText.trim(),
-          confidential: false,
-        });
-      } catch (e) {
-        console.warn('Backend add note notice', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to record investigation notes.');
       }
+      await apiClient.post(`/cases/${caseId}/notes`, {
+        content: noteText.trim(),
+        confidential: false,
+      });
+      currentCases[index] = updatedCase;
+      saveCases(currentCases);
+      return updatedCase;
     }
 
     currentCases[index] = updatedCase;
@@ -997,18 +1008,20 @@ export const caseService = {
       ],
     };
 
-    if (getAuthToken()) {
-      try {
-        await apiClient.post('/hearings', {
-          caseId: caseId,
-          hearingDate: date,
-          venue: venue.trim(),
-          hearingMode: mode === 'Online' ? 'ONLINE' : 'IN_PERSON',
-          remarks: notes || '',
-        });
-      } catch (e) {
-        console.warn('Backend schedule hearing notice', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to schedule hearings.');
       }
+      await apiClient.post('/hearings', {
+        caseId: caseId,
+        hearingDate: date,
+        venue: venue.trim(),
+        hearingMode: mode === 'Online' ? 'ONLINE' : 'IN_PERSON',
+        remarks: notes || '',
+      });
+      currentCases[index] = updatedCase;
+      saveCases(currentCases);
+      return updatedCase;
     }
 
     currentCases[index] = updatedCase;
@@ -1092,15 +1105,17 @@ export const caseService = {
       ],
     };
 
-    if (getAuthToken()) {
-      try {
-        await apiClient.post(`/cases/${caseId}/responses`, {
-          response: explanationText.trim(),
-          defenseSubmitted: true,
-        });
-      } catch (e) {
-        console.warn('Backend student response notice', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to submit defense statement.');
       }
+      await apiClient.post(`/cases/${caseId}/responses`, {
+        response: explanationText.trim(),
+        defenseSubmitted: true,
+      });
+      currentCases[index] = updatedCase;
+      saveCases(currentCases);
+      return updatedCase;
     }
 
     currentCases[index] = updatedCase;
@@ -1154,15 +1169,17 @@ export const caseService = {
       ],
     };
 
-    if (getAuthToken()) {
-      try {
-        await apiClient.post(`/cases/${caseId}/status`, {
-          status: 'AWAITING_RESPONSE',
-          remarks: details,
-        });
-      } catch (e) {
-        console.warn('Backend request explanation notice', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to demand student explanation.');
       }
+      await apiClient.post(`/cases/${caseId}/status`, {
+        status: 'AWAITING_RESPONSE',
+        remarks: details,
+      });
+      currentCases[index] = updatedCase;
+      saveCases(currentCases);
+      return updatedCase;
     }
 
     currentCases[index] = updatedCase;
@@ -1215,15 +1232,17 @@ export const caseService = {
       ],
     };
 
-    if (getAuthToken()) {
-      try {
-        await apiClient.post(`/cases/${caseId}/status`, {
-          status: newStatus,
-          remarks: reason || `Status updated from ${c.status} to ${newStatus}.`,
-        });
-      } catch (e) {
-        console.warn('Backend update status notice', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to update case status.');
       }
+      await apiClient.post(`/cases/${caseId}/status`, {
+        status: newStatus,
+        remarks: reason || `Status updated from ${c.status} to ${newStatus}.`,
+      });
+      currentCases[index] = updatedCase;
+      saveCases(currentCases);
+      return updatedCase;
     }
 
     currentCases[index] = updatedCase;

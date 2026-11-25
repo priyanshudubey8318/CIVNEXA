@@ -3,6 +3,7 @@ package com.civnexa.service;
 import com.civnexa.dto.*;
 import com.civnexa.entity.*;
 import com.civnexa.entity.enums.*;
+import com.civnexa.exception.ApiException;
 import com.civnexa.repository.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -19,6 +20,7 @@ import java.time.LocalTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -284,5 +286,90 @@ public class CampusWorkflowIntegrationTests {
         // Verify counselor viewing referral sees full clinical notes
         CounselingDTO.ReferralResponse counselorView = counselingService.getReferralById(referral.getId(), facultyUser);
         assertThat(counselorView.getSessions().get(0).getClinicalSummary()).contains("Intake assessment");
+    }
+
+    @Test
+    @DisplayName("Dual-mode identifier resolution: resolves by numeric ID, business reference string, and rejects invalid/blank identifiers")
+    void testIdentifierResolutionAcrossAllDomains() {
+        // 1. Case resolution
+        CaseDTO.CreateRequest caseReq = new CaseDTO.CreateRequest();
+        caseReq.setTitle("Resolution Test Case");
+        caseReq.setCategory(CaseCategory.DISCIPLINE);
+        caseReq.setSummary("Testing identifier resolution.");
+        CaseDTO.DetailResponse createdCase = caseService.createCase(caseReq, facultyUser);
+
+        CaseRecord resolvedByNum = caseService.resolveCaseRecord(String.valueOf(createdCase.getId()));
+        assertThat(resolvedByNum.getCaseNumber()).isEqualTo(createdCase.getCaseNumber());
+
+        CaseRecord resolvedByRef = caseService.resolveCaseRecord(createdCase.getCaseNumber());
+        assertThat(resolvedByRef.getId()).isEqualTo(createdCase.getId());
+
+        assertThrows(ApiException.class, () -> caseService.resolveCaseRecord("NONEXISTENT-CX-9999"));
+        assertThrows(ApiException.class, () -> caseService.resolveCaseRecord("   "));
+
+        // 2. Hearing resolution
+        HearingDTO.ScheduleRequest hrReq = new HearingDTO.ScheduleRequest();
+        hrReq.setCaseId(createdCase.getId());
+        hrReq.setHearingDate(LocalDate.now().plusDays(3));
+        hrReq.setStartTime(LocalTime.of(10, 0));
+        hrReq.setVenue("Boardroom A");
+        HearingDTO.Response createdHearing = hearingService.scheduleHearing(hrReq, adminUser);
+
+        Hearing resolvedHearingByNum = hearingService.resolveHearing(String.valueOf(createdHearing.getId()));
+        assertThat(resolvedHearingByNum.getHearingNumber()).isEqualTo(createdHearing.getHearingNumber());
+
+        Hearing resolvedHearingByRef = hearingService.resolveHearing(createdHearing.getHearingNumber());
+        assertThat(resolvedHearingByRef.getId()).isEqualTo(createdHearing.getId());
+
+        assertThrows(ApiException.class, () -> hearingService.resolveHearing("NONEXISTENT-HR-9999"));
+        assertThrows(ApiException.class, () -> hearingService.resolveHearing(""));
+
+        // 3. Counseling resolution
+        CounselingDTO.CreateReferralRequest refReq = new CounselingDTO.CreateReferralRequest();
+        refReq.setStudentId(studentUser.getId());
+        refReq.setReason("Resolution counseling test");
+        CounselingDTO.ReferralResponse createdRef = counselingService.createReferral(refReq, facultyUser);
+
+        CounselingReferral resolvedRefByNum = counselingService.resolveReferral(String.valueOf(createdRef.getId()));
+        assertThat(resolvedRefByNum.getReferralNumber()).isEqualTo(createdRef.getReferralNumber());
+
+        CounselingReferral resolvedRefByRef = counselingService.resolveReferral(createdRef.getReferralNumber());
+        assertThat(resolvedRefByRef.getId()).isEqualTo(createdRef.getId());
+
+        assertThrows(ApiException.class, () -> counselingService.resolveReferral("NONEXISTENT-CR-9999"));
+        assertThrows(ApiException.class, () -> counselingService.resolveReferral(null));
+
+        // 4. Appeal resolution
+        AppealDTO.SubmitRequest appReq = new AppealDTO.SubmitRequest();
+        appReq.setCaseId(createdCase.getId());
+        appReq.setGrounds("Procedural dispute");
+        appReq.setExplanation("Valid explanation of the appeal grounds exceeding minimum length.");
+        appReq.setReliefSought("Reduction of disciplinary sanction.");
+        AppealDTO.Response createdAppeal = appealService.submitAppeal(appReq, studentUser);
+
+        AppealRecord resolvedAppealByNum = appealService.resolveAppeal(String.valueOf(createdAppeal.getId()));
+        assertThat(resolvedAppealByNum.getAppealNumber()).isEqualTo(createdAppeal.getAppealNumber());
+
+        AppealRecord resolvedAppealByRef = appealService.resolveAppeal(createdAppeal.getAppealNumber());
+        assertThat(resolvedAppealByRef.getId()).isEqualTo(createdAppeal.getId());
+
+        assertThrows(ApiException.class, () -> appealService.resolveAppeal("NONEXISTENT-AP-9999"));
+        assertThrows(ApiException.class, () -> appealService.resolveAppeal("  "));
+
+        // 5. Evidence resolution
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "resolution_evidence.txt", "text/plain",
+                "Evidence content for dual-mode resolution test".getBytes(StandardCharsets.UTF_8)
+        );
+        EvidenceDTO.Response createdEvidence = evidenceService.uploadEvidence(String.valueOf(createdCase.getId()), file, facultyUser);
+
+        EvidenceItem resolvedEvByNum = evidenceService.resolveEvidence(String.valueOf(createdEvidence.getId()));
+        assertThat(resolvedEvByNum.getEvidenceReference()).isEqualTo(createdEvidence.getEvidenceReference());
+
+        EvidenceItem resolvedEvByRef = evidenceService.resolveEvidence(createdEvidence.getEvidenceReference());
+        assertThat(resolvedEvByRef.getId()).isEqualTo(createdEvidence.getId());
+
+        assertThrows(ApiException.class, () -> evidenceService.resolveEvidence("NONEXISTENT-EV-9999"));
+        assertThrows(ApiException.class, () -> evidenceService.resolveEvidence(null));
     }
 }

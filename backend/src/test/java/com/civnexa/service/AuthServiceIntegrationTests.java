@@ -529,4 +529,48 @@ public class AuthServiceIntegrationTests {
         assertNotNull(saved.getDepartment());
         assertEquals(savedDepartment.getId(), saved.getDepartment().getId());
     }
+
+    @Test
+    @DisplayName("Non-SUPER_ADMIN actor cannot create a SUPER_ADMIN account")
+    void testNonSuperAdminCannotCreateSuperAdmin() {
+        User deanUser = provisionTestUser("DEN-2026-PRIV1", "Dean Actor", "dean.priv@institution.edu", "DeanPass@2026!", RoleType.DEAN, "ACTIVE");
+        RegisterRequest req = new RegisterRequest("New Admin Candidate", "new.admin@institution.edu", "ValidPass2026!");
+        req.setRole(RoleType.SUPER_ADMIN);
+
+        ApiException ex = assertThrows(ApiException.class, () -> authService.createUser(req, deanUser));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        assertTrue(ex.getMessage().contains("Only Super Administrators can create"));
+    }
+
+    @Test
+    @DisplayName("Non-SUPER_ADMIN actor cannot promote a user to SUPER_ADMIN")
+    void testNonSuperAdminCannotPromoteToSuperAdmin() {
+        User deanUser = provisionTestUser("DEN-2026-PRIV2", "Dean Actor 2", "dean.priv2@institution.edu", "DeanPass@2026!", RoleType.DEAN, "ACTIVE");
+        User facultyUser = provisionTestUser("FAC-2026-PRIV3", "Faculty Target", "faculty.priv@institution.edu", "FacultyPass@2026!", RoleType.FACULTY, "ACTIVE");
+
+        RegisterRequest updateReq = new RegisterRequest();
+        updateReq.setRole(RoleType.SUPER_ADMIN);
+
+        ApiException ex = assertThrows(ApiException.class, () -> authService.updateUser(facultyUser.getId(), updateReq, deanUser));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        assertTrue(ex.getMessage().contains("Only Super Administrators can create or modify"));
+    }
+
+    @Test
+    @DisplayName("SUPER_ADMIN actor can create and update users without privilege restriction")
+    void testSuperAdminCanCreateAndModifyUsers() {
+        User superAdmin = provisionTestUser("ADM-2026-PRIV4", "Super Admin Actor", "super.actor@institution.edu", "SuperPass@2026!", RoleType.SUPER_ADMIN, "ACTIVE");
+        RegisterRequest req = new RegisterRequest("Created By Admin", "created.admin@institution.edu", "ValidPass2026!");
+        req.setRole(RoleType.DEAN);
+        req.setDepartment(savedDepartment.getName());
+
+        UserResponse created = authService.createUser(req, superAdmin);
+        assertNotNull(created);
+        assertEquals(RoleType.DEAN, created.getRole());
+
+        RegisterRequest updateReq = new RegisterRequest();
+        updateReq.setRole(RoleType.HOD);
+        UserResponse updated = authService.updateUser(created.getId(), updateReq, superAdmin);
+        assertEquals(RoleType.HOD, updated.getRole());
+    }
 }

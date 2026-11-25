@@ -3,6 +3,7 @@
 
 import caseService from './caseService';
 import { apiClient, getAuthToken } from './apiClient.js';
+import { isExplicitMockMode } from './environment.js';
 
 const STORAGE_KEY = 'civnexa_counseling_referrals_store';
 
@@ -244,36 +245,52 @@ export const counselingService = {
       followups: [],
     };
 
-    if (getAuthToken()) {
-      try {
-        const payload = {
-          reason: reason.trim(),
-          priority: priority,
-        };
-        if (typeof caseId === 'number') {
-          payload.caseId = caseId;
-        } else if (caseId) {
-          payload.caseNumber = caseId;
-        } else if (caseNumber) {
-          payload.caseNumber = caseNumber;
-        }
-        if (typeof studentId === 'number') {
-          payload.studentId = studentId;
-        } else if (studentRoll) {
-          payload.studentRollOrEmail = studentRoll;
-        } else if (typeof studentId === 'string') {
-          payload.studentRollOrEmail = studentId;
-        }
-
-        const resp = await apiClient.post('/counseling/referrals', payload);
-        const saved = resp?.data || resp;
-        if (saved?.id) {
-          newReferral.numericId = saved.id;
-          newReferral.referralNumber = saved.referralNumber || newReferral.id;
-        }
-      } catch (e) {
-        console.warn('Backend counseling referral skipped', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required. Please sign in to create a counseling referral.');
       }
+      const payload = {
+        reason: reason.trim(),
+        priority: priority,
+      };
+      if (typeof caseId === 'number') {
+        payload.caseId = caseId;
+      } else if (caseId) {
+        payload.caseNumber = caseId;
+      } else if (caseNumber) {
+        payload.caseNumber = caseNumber;
+      }
+      if (typeof studentId === 'number') {
+        payload.studentId = studentId;
+      } else if (studentRoll) {
+        payload.studentRollOrEmail = studentRoll;
+      } else if (typeof studentId === 'string') {
+        payload.studentRollOrEmail = studentId;
+      }
+
+      const resp = await apiClient.post('/counseling/referrals', payload);
+      const saved = resp?.data || resp;
+      if (saved?.id) {
+        newReferral.numericId = saved.id;
+        newReferral.referralNumber = saved.referralNumber || newReferral.id;
+        newReferral.id = saved.referralNumber || newReferral.id;
+      }
+      items.push(newReferral);
+      saveReferrals(items);
+      currentReferrals = items;
+
+      if (caseId) {
+        try {
+          await caseService.addInvestigationNote(caseId, {
+            noteText: `Student referred to Student Counseling & Wellbeing Center. Reason: ${reason.trim()}. Referred by ${referrerName}.`,
+            author: referredBy,
+          });
+        } catch (e) {
+          console.warn('Sync note to caseService:', e);
+        }
+      }
+
+      return newReferral;
     }
 
     items.push(newReferral);
@@ -369,18 +386,20 @@ export const counselingService = {
       items[refIndex].followups = [...(items[refIndex].followups || []), newFollowup];
     }
 
-    if (getAuthToken()) {
-      try {
-        const targetRefId = items[refIndex].numericId || referralId;
-        await apiClient.post(`/counseling/referrals/${targetRefId}/sessions`, {
-          sessionNumber: sIndex + 1,
-          sessionDate: nowIso.split('T')[0],
-          attendanceStatus: attendanceStatus === 'ATTENDED' ? 'PRESENT' : (attendanceStatus === 'MISSED' ? 'ABSENT' : 'EXCUSED'),
-          clinicalSummary: summary.trim(),
-        });
-      } catch (e) {
-        console.warn('Backend counseling session recording skipped', e);
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to record counseling session.');
       }
+      const targetRefId = items[refIndex].numericId || referralId;
+      await apiClient.post(`/counseling/referrals/${targetRefId}/sessions`, {
+        sessionNumber: sIndex + 1,
+        sessionDate: nowIso.split('T')[0],
+        attendanceStatus: attendanceStatus === 'ATTENDED' ? 'PRESENT' : (attendanceStatus === 'MISSED' ? 'ABSENT' : 'EXCUSED'),
+        clinicalSummary: summary.trim(),
+      });
+      saveReferrals(items);
+      currentReferrals = items;
+      return items[refIndex].sessions[sIndex];
     }
 
     saveReferrals(items);
@@ -423,6 +442,20 @@ export const counselingService = {
     items[refIndex].closedAt = nowIso;
     items[refIndex].closureSummary = summary.trim();
     items[refIndex].closedBy = closedBy?.name || 'Counseling Psychologist';
+
+    if (!isExplicitMockMode()) {
+      if (!getAuthToken()) {
+        throw new Error('Authentication required to close referral.');
+      }
+      const targetRefId = items[refIndex].numericId || referralId;
+      await apiClient.post(`/counseling/referrals/${targetRefId}/status`, {
+        status: 'COMPLETED',
+        remarks: summary.trim(),
+      });
+      saveReferrals(items);
+      currentReferrals = items;
+      return items[refIndex];
+    }
 
     saveReferrals(items);
     currentReferrals = items;
