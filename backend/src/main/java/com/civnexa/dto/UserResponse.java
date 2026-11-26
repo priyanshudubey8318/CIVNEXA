@@ -29,6 +29,8 @@ public class UserResponse {
     private Boolean passwordChangeRequired;
     private String qrToken;
     private Boolean qrRevoked;
+    private String emailDeliveryStatus;
+    private String emailDeliveryMessage;
 
     public UserResponse() {
     }
@@ -216,6 +218,22 @@ public class UserResponse {
 
     public void setQrRevoked(Boolean qrRevoked) {
         this.qrRevoked = qrRevoked;
+    }
+
+    public String getEmailDeliveryStatus() {
+        return emailDeliveryStatus;
+    }
+
+    public void setEmailDeliveryStatus(String emailDeliveryStatus) {
+        this.emailDeliveryStatus = emailDeliveryStatus;
+    }
+
+    public String getEmailDeliveryMessage() {
+        return emailDeliveryMessage;
+    }
+
+    public void setEmailDeliveryMessage(String emailDeliveryMessage) {
+        this.emailDeliveryMessage = emailDeliveryMessage;
     }
 
     @Override

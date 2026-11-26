@@ -156,6 +156,9 @@ export const authService = {
         user: mappedUser,
         token: token,
         status: rawUser?.status,
+        emailDeliveryStatus: rawUser?.emailDeliveryStatus || resPayload?.emailDeliveryStatus || 'DELIVERED',
+        emailDeliveryMessage: rawUser?.emailDeliveryMessage || resPayload?.emailDeliveryMessage || '',
+        message: response?.message || response?.data?.message || '',
       };
     } catch (error) {
       const fieldErrors = error.data?.data || null;

@@ -124,8 +124,17 @@ public class AuthController {
         }
 
         UserResponse userResponse = authService.registerStudent(request);
+        String message;
+        if ("DELIVERED".equals(userResponse.getEmailDeliveryStatus())) {
+            message = "Student registration submitted successfully. Please verify your email with the 6-digit code sent to your inbox.";
+        } else if ("DISABLED".equals(userResponse.getEmailDeliveryStatus())) {
+            message = "Registration submitted. Email verification service is disabled by institutional configuration.";
+        } else {
+            message = "Registration submitted, but verification email could not be delivered to the SMTP server ("
+                    + userResponse.getEmailDeliveryMessage() + "). Please verify SMTP service and click Resend Code.";
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(userResponse, "Student registration submitted successfully. Please verify your email with the 6-digit code."));
+                .body(ApiResponse.ok(userResponse, message));
     }
 
     /**

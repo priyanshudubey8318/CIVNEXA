@@ -2,6 +2,7 @@ package com.civnexa.service;
 
 import com.civnexa.dto.AccountDecisionRequest;
 import com.civnexa.dto.ChangePasswordRequest;
+import com.civnexa.dto.EmailDeliveryResult;
 import com.civnexa.dto.ForgotPasswordRequest;
 import com.civnexa.dto.LoginRequest;
 import com.civnexa.dto.RegisterRequest;
@@ -208,14 +209,17 @@ public class AuthService {
         }
 
         // 11. Create and dispatch 6-digit email OTP verification challenge
-        dispatchNewVerificationOtp(normalizedEmail);
+        EmailDeliveryResult deliveryResult = dispatchNewVerificationOtp(normalizedEmail);
 
         if (auditService != null) {
             auditService.recordEvent("USER_REGISTER", "USER", userReference, null,
-                    "Student self-registered with pending verification");
+                    "Student self-registered with pending verification (email delivery: " + deliveryResult.getStatus() + ")");
         }
 
-        return UserResponse.fromEntity(savedUser);
+        UserResponse userResponse = UserResponse.fromEntity(savedUser);
+        userResponse.setEmailDeliveryStatus(deliveryResult.getStatus());
+        userResponse.setEmailDeliveryMessage(deliveryResult.getMessage());
+        return userResponse;
     }
 
     /**
@@ -342,14 +346,18 @@ public class AuthService {
             }
         }
 
-        dispatchNewVerificationOtp(normalizedEmail);
+        EmailDeliveryResult deliveryResult = dispatchNewVerificationOtp(normalizedEmail);
+        if (!deliveryResult.isDelivered() && deliveryResult.isMailEnabled()) {
+            throw new ApiException("Failed to dispatch verification email: " + deliveryResult.getMessage()
+                    + ". Please ensure SMTP server is running or check configuration.", HttpStatus.SERVICE_UNAVAILABLE);
+        }
         log.info("Resent email verification challenge to email={}", maskEmail(normalizedEmail));
     }
 
     /**
      * Internal helper to generate and persist a fresh hashed OTP challenge and dispatch email.
      */
-    private void dispatchNewVerificationOtp(String email) {
+    private EmailDeliveryResult dispatchNewVerificationOtp(String email) {
         String otp = generateOtp();
         String otpHash = computeOtpHmac(otp, email);
 
@@ -362,8 +370,9 @@ public class AuthService {
         }
 
         if (emailService != null) {
-            emailService.sendVerificationOtp(email, otp);
+            return emailService.sendVerificationOtp(email, otp);
         }
+        return EmailDeliveryResult.disabled();
     }
 
     /**
@@ -723,7 +732,11 @@ public class AuthService {
         }
 
         if (emailService != null) {
-            emailService.sendPasswordResetOtp(normalizedEmail, otp);
+            EmailDeliveryResult deliveryResult = emailService.sendPasswordResetOtp(normalizedEmail, otp);
+            if (!deliveryResult.isDelivered() && deliveryResult.isMailEnabled()) {
+                throw new ApiException("Failed to dispatch password reset email: " + deliveryResult.getMessage()
+                        + ". Please ensure SMTP server is running or check configuration.", HttpStatus.SERVICE_UNAVAILABLE);
+            }
         }
 
         if (auditService != null) {

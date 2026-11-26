@@ -367,4 +367,151 @@ public class EmailVerificationIntegrationTests {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("must not share the same secret");
     }
+
+    @Test
+    @DisplayName("Resend verification generates new OTP and invalidates previous OTP")
+    void testResendInvalidatesPreviousOtp() {
+        RegisterRequest req = new RegisterRequest();
+        req.setName("Kiran Patel");
+        req.setEmail("kiran.patel@institution.edu");
+        req.setPassword("SecurePass2026!");
+        req.setRollNumber("ROLL-VERIF-010");
+
+        authService.registerStudent(req);
+
+        // Manually create initial OTP
+        String initialOtp = "111111";
+        String initialHash = authService.computeOtpHmac(initialOtp, "kiran.patel@institution.edu");
+        EmailVerification initialVerif = new EmailVerification(
+                "kiran.patel@institution.edu",
+                initialHash,
+                Instant.now().plus(10, ChronoUnit.MINUTES),
+                Instant.now().minus(1, ChronoUnit.SECONDS) // cooldown expired
+        );
+        emailVerificationRepository.saveAndFlush(initialVerif);
+
+        // Call resend verification
+        ResendVerificationRequest resendReq = new ResendVerificationRequest("kiran.patel@institution.edu");
+        authService.resendVerification(resendReq);
+
+        // Fetch latest verification challenge
+        EmailVerification newVerif = emailVerificationRepository
+                .findTopByEmailOrderByCreatedAtDesc("kiran.patel@institution.edu")
+                .orElseThrow();
+        assertThat(newVerif.getId()).isNotEqualTo(initialVerif.getId());
+
+        // Attempting to verify with old OTP must fail
+        VerifyEmailRequest oldOtpReq = new VerifyEmailRequest("kiran.patel@institution.edu", initialOtp);
+        assertThatThrownBy(() -> authService.verifyEmail(oldOtpReq))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    ApiException apiEx = (ApiException) ex;
+                    assertThat(apiEx.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(apiEx.getMessage()).contains("Invalid verification code");
+                });
+    }
+
+    @Test
+    @DisplayName("Registration captures email delivery failure gracefully without failing student record")
+    void testRegistrationCapturesDeliveryFailure() {
+        EmailService failingEmailService = org.mockito.Mockito.mock(EmailService.class);
+        org.mockito.Mockito.when(failingEmailService.sendVerificationOtp(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(com.civnexa.dto.EmailDeliveryResult.failed("Connection to SMTP host failed (Connection refused)"));
+
+        AuthService serviceWithFailingMail = new AuthService(
+                userRepository,
+                departmentRepository,
+                passwordEncoder,
+                emailVerificationRepository,
+                failingEmailService,
+                auditService
+        );
+        serviceWithFailingMail.setOtpHmacSecret("civnexa_test_isolated_otp_hmac_secret_key_at_least_256_bits_for_testing");
+        serviceWithFailingMail.setJwtSecret("civnexa_test_isolated_secret_key_at_least_256_bits_long_for_test_environment_2026");
+
+        RegisterRequest req = new RegisterRequest();
+        req.setName("Nadia Vance");
+        req.setEmail("nadia.vance@institution.edu");
+        req.setPassword("SecurePass2026!");
+        req.setRollNumber("ROLL-VERIF-011");
+
+        UserResponse res = serviceWithFailingMail.registerStudent(req);
+
+        // User record is created in PENDING_VERIFICATION state
+        assertThat(res.getStatus()).isEqualTo(AuthService.STATUS_PENDING_VERIFICATION);
+        // Delivery status reflects failure with sanitized diagnostic
+        assertThat(res.getEmailDeliveryStatus()).isEqualTo("FAILED");
+        assertThat(res.getEmailDeliveryMessage()).contains("Connection to SMTP host failed");
+    }
+
+    @Test
+    @DisplayName("Resend throws SERVICE_UNAVAILABLE when email dispatch fails")
+    void testResendThrowsServiceUnavailableWhenMailFails() {
+        EmailService failingEmailService = org.mockito.Mockito.mock(EmailService.class);
+        org.mockito.Mockito.when(failingEmailService.sendVerificationOtp(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(com.civnexa.dto.EmailDeliveryResult.failed("SMTP server unreachable"));
+
+        AuthService serviceWithFailingMail = new AuthService(
+                userRepository,
+                departmentRepository,
+                passwordEncoder,
+                emailVerificationRepository,
+                failingEmailService,
+                auditService
+        );
+        serviceWithFailingMail.setOtpHmacSecret("civnexa_test_isolated_otp_hmac_secret_key_at_least_256_bits_for_testing");
+        serviceWithFailingMail.setJwtSecret("civnexa_test_isolated_secret_key_at_least_256_bits_long_for_test_environment_2026");
+
+        RegisterRequest req = new RegisterRequest();
+        req.setName("Oscar Wilde");
+        req.setEmail("oscar.wilde@institution.edu");
+        req.setPassword("SecurePass2026!");
+        req.setRollNumber("ROLL-VERIF-012");
+
+        serviceWithFailingMail.registerStudent(req);
+
+        // Reset cooldown so resend is immediately permitted
+        EmailVerification verif = emailVerificationRepository
+                .findTopByEmailOrderByCreatedAtDesc("oscar.wilde@institution.edu")
+                .orElseThrow();
+        verif.setResendAvailableAt(Instant.now().minus(5, ChronoUnit.SECONDS));
+        emailVerificationRepository.saveAndFlush(verif);
+
+        ResendVerificationRequest resendReq = new ResendVerificationRequest("oscar.wilde@institution.edu");
+        assertThatThrownBy(() -> serviceWithFailingMail.resendVerification(resendReq))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    ApiException apiEx = (ApiException) ex;
+                    assertThat(apiEx.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+                    assertThat(apiEx.getMessage()).contains("Failed to dispatch verification email");
+                });
+    }
+
+    @Test
+    @DisplayName("Email message contains institutional branding and clear instructions")
+    void testEmailMessageContentAndBranding() {
+        org.springframework.mail.javamail.JavaMailSender mockMailSender = org.mockito.Mockito.mock(org.springframework.mail.javamail.JavaMailSender.class);
+        EmailService localEmailService = new EmailService(mockMailSender);
+        localEmailService.setMailEnabled(true);
+        localEmailService.setFromEmail("no-reply@civnexa.edu");
+
+        org.mockito.ArgumentCaptor<org.springframework.mail.SimpleMailMessage> messageCaptor =
+                org.mockito.ArgumentCaptor.forClass(org.springframework.mail.SimpleMailMessage.class);
+
+        com.civnexa.dto.EmailDeliveryResult result = localEmailService.sendVerificationOtp("student@civnexa.edu", "654321");
+
+        assertThat(result.isDelivered()).isTrue();
+        assertThat(result.getStatus()).isEqualTo("DELIVERED");
+
+        org.mockito.Mockito.verify(mockMailSender).send(messageCaptor.capture());
+        org.springframework.mail.SimpleMailMessage sentMessage = messageCaptor.getValue();
+
+        assertThat(sentMessage.getFrom()).isEqualTo("no-reply@civnexa.edu");
+        assertThat(sentMessage.getTo()).containsExactly("student@civnexa.edu");
+        assertThat(sentMessage.getSubject()).isEqualTo("CIVNEXA — Institutional Email Verification Code");
+        assertThat(sentMessage.getText()).contains("Welcome to CIVNEXA");
+        assertThat(sentMessage.getText()).contains("654321");
+        assertThat(sentMessage.getText()).contains("expire in 10 minutes");
+        assertThat(sentMessage.getText()).contains("CIVNEXA Campus Safety & Conduct Administration");
+    }
 }

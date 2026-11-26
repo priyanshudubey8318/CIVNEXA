@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "smtp:dev": "node scripts/local-smtp-server.cjs"
   },
   "dependencies": {
     "axios": "^1.7.9",

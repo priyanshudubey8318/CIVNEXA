@@ -117,11 +117,19 @@ export const RegisterPage = () => {
         role: 'STUDENT',
       });
 
-      toast.success(
-        `Registration recorded (${result.status || 'PENDING_VERIFICATION'}). Please verify your institutional email with the 6-digit code.`,
-        'Verification Code Sent'
-      );
-      navigate(`/verify-email?email=${encodeURIComponent(email.trim())}`);
+      if (result.emailDeliveryStatus === 'FAILED') {
+        toast.warning(
+          result.emailDeliveryMessage || 'Registration recorded, but verification email could not be delivered to SMTP server.',
+          'Email Delivery Warning'
+        );
+        navigate(`/verify-email?email=${encodeURIComponent(email.trim())}&deliveryFailed=true&reason=${encodeURIComponent(result.emailDeliveryMessage || '')}`);
+      } else {
+        toast.success(
+          result.message || `Registration recorded (${result.status || 'PENDING_VERIFICATION'}). Please verify your institutional email with the 6-digit code.`,
+          'Verification Code Sent'
+        );
+        navigate(`/verify-email?email=${encodeURIComponent(email.trim())}`);
+      }
     } catch (err) {
       if (err.isPolicyBlocked || (err.message && err.message.includes('disabled by institutional policy'))) {
         setPolicyNotice(err.message);

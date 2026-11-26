@@ -12,6 +12,8 @@ export const VerifyEmailPage = () => {
   const toast = useToast();
 
   const initialEmail = searchParams.get('email') || '';
+  const deliveryFailed = searchParams.get('deliveryFailed') === 'true';
+  const deliveryReason = searchParams.get('reason') || '';
   const [email, setEmail] = useState(initialEmail);
   const [otp, setOtp] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -123,6 +125,17 @@ export const VerifyEmailPage = () => {
           Enter the 6-digit verification code dispatched to your institutional address.
         </p>
       </div>
+
+      {/* Delivery Warning */}
+      {deliveryFailed && (
+        <div className="alert alert-warning p-2.5 small d-flex align-items-start gap-2 mb-3 rounded-3" role="alert">
+          <AlertCircle size={16} className="mt-0.5 flex-shrink-0 text-warning" />
+          <div>
+            <strong>Notice:</strong> The verification email could not be delivered to your inbox ({deliveryReason || 'SMTP server connection issue'}).
+            Ensure your SMTP service is running on port 1025 or click <strong>Resend Code</strong> once ready.
+          </div>
+        </div>
+      )}
 
       {/* Success Notification */}
       {successMessage && (
