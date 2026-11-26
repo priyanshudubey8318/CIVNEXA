@@ -7,6 +7,7 @@ import {
   HeartHandshake,
   User,
   Clock,
+  Plus,
   ShieldCheck,
   AlertTriangle,
   ArrowRight,
@@ -103,12 +104,19 @@ export const StudentDashboard = ({ onInspectCase = null }) => {
 
   const quickActions = [
     {
+      label: 'Report Incident',
+      icon: Plus,
+      to: '/cases/create',
+      color: '#DC2626',
+      description: 'Report campus safety or conduct incident',
+      featured: true,
+    },
+    {
       label: 'File a Grievance',
       icon: FileQuestion,
       to: '/grievances/raise',
       color: 'var(--cx-teal-700)',
       description: 'Academic or safety complaint',
-      featured: true,
     },
     {
       label: 'Respond to Notice',
@@ -146,6 +154,18 @@ export const StudentDashboard = ({ onInspectCase = null }) => {
           { label: 'My Grievances', value: studentGrievances.length, variant: 'primary', icon: FileQuestion },
           { label: 'Scheduled Hearings', value: studentHearings.length, variant: 'teal', icon: Calendar },
         ]}
+        actions={
+          <div className="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('/cases/create')}
+              className="cx-btn cx-btn-teal"
+            >
+              <Plus size={16} />
+              <span>Report Incident</span>
+            </button>
+          </div>
+        }
       />
 
       {/* Actionable Alert Banner if student explanation is required */}

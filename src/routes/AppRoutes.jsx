@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import AppLayout from '../layouts/AppLayout';
 import AuthLayout from '../layouts/AuthLayout';
 import LandingPage from '../pages/LandingPage';
@@ -82,6 +82,9 @@ export const AppRoutes = () => {
           <Route path="dashboard" element={<OverviewDemoPage />} />
           <Route path="cases" element={<CasesPage />} />
           <Route path="cases/create" element={<CaseCreatePage />} />
+          <Route path="cases/new" element={<Navigate to="/cases/create" replace />} />
+          <Route path="report-incident" element={<Navigate to="/cases/create" replace />} />
+          <Route path="report" element={<Navigate to="/cases/create" replace />} />
           <Route path="cases/:caseId" element={<CaseDetailPage />} />
           <Route path="grievances" element={<GrievancesPage />} />
           <Route path="grievances/raise" element={<GrievanceSubmitPage />} />

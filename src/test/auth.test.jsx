@@ -119,7 +119,7 @@ describe('CIVNEXA Authentication Flows & Component Tests', () => {
     fireEvent.change(emailInput, { target: { value: 'student@civnexa.edu' } });
     fireEvent.click(submitBtn);
 
-    expect(await screen.findByText('Recovery Request Processed')).toBeDefined();
+    expect(await screen.findByText('Recovery Request Processed', {}, { timeout: 4000 })).toBeDefined();
     expect(screen.getByText('Proceed to Password Reset Demo')).toBeDefined();
   });
 

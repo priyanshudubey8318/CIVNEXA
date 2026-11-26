@@ -12,6 +12,7 @@ import {
   UserPlus,
   ShieldAlert,
   BarChart3,
+  Plus,
   Layers,
 } from 'lucide-react';
 import RoleDashboardHeader from '../../components/dashboard/RoleDashboardHeader';
@@ -183,6 +184,18 @@ export const SuperAdminDashboard = ({ onInspectCase = null }) => {
           { label: 'Registered Students', value: totalStudentsCount, variant: 'teal', icon: Users },
           { label: 'Resolved Matters', value: stats?.resolved || 0, variant: 'success', icon: CheckCircle2 },
         ]}
+        actions={
+          <div className="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('/cases/create')}
+              className="cx-btn cx-btn-teal"
+            >
+              <Plus size={16} />
+              <span>Report Incident</span>
+            </button>
+          </div>
+        }
       />
 
       {/* KPI Metric Cards */}

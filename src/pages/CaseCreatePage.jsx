@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -58,6 +58,35 @@ export const CaseCreatePage = () => {
   const [priority, setPriority] = useState('MEDIUM');
   const [isConfidential, setIsConfidential] = useState(false);
   const [remarks, setRemarks] = useState('');
+
+  // Department State
+  const [departments, setDepartments] = useState([]);
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState('');
+  const [isLoadingDepartments, setIsLoadingDepartments] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    const loadActiveDepartments = async () => {
+      setIsLoadingDepartments(true);
+      try {
+        const list = await adminService.fetchDepartments();
+        if (!isMounted) return;
+        const active = (Array.isArray(list) ? list : []).filter((d) => d.status === 'ACTIVE');
+        setDepartments(active);
+        if (active.length > 0 && !selectedDepartmentId) {
+          setSelectedDepartmentId(String(active[0].id));
+        }
+      } catch (err) {
+        console.warn('Failed to load active departments dynamically:', err);
+      } finally {
+        if (isMounted) setIsLoadingDepartments(false);
+      }
+    };
+    loadActiveDepartments();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const handleApplyAiSuggestion = (suggestion) => {
     if (!suggestion) return;
@@ -126,6 +155,19 @@ export const CaseCreatePage = () => {
     setStudentSearchQuery('');
     setSearchResults([]);
     setErrors((prev) => ({ ...prev, student: null }));
+    if (student && departments.length > 0) {
+      const stuDept = (student.department || '').toLowerCase();
+      const stuDeptCode = (student.departmentCode || '').toLowerCase();
+      const matched = departments.find(
+        (d) =>
+          String(d.id) === String(student.departmentId) ||
+          (stuDeptCode && d.code?.toLowerCase() === stuDeptCode) ||
+          (stuDept && (d.name?.toLowerCase() === stuDept || d.code?.toLowerCase() === stuDept))
+      );
+      if (matched) {
+        setSelectedDepartmentId(String(matched.id));
+      }
+    }
   };
 
   const handleQrMockScan = () => {
@@ -171,6 +213,9 @@ export const CaseCreatePage = () => {
       if (!location || location.trim().length < 3) {
         errs.location = 'Specific location is required (e.g. Lab 208, Block A).';
       }
+      if (!selectedDepartmentId && departments.length > 0) {
+        errs.department = 'Academic department is required.';
+      }
     }
     setErrors(errs);
     return Object.keys(errs).length === 0;
@@ -194,6 +239,21 @@ export const CaseCreatePage = () => {
 
     setIsSubmitting(true);
     try {
+      const deptObj = departments.find(
+        (d) => String(d.id) === String(selectedDepartmentId) || String(d.numericId) === String(selectedDepartmentId)
+      );
+      const rawDeptId = deptObj?.numericId || deptObj?.id || selectedDepartmentId;
+      let cleanDeptId = null;
+      if (rawDeptId) {
+        if (typeof rawDeptId === 'string' && rawDeptId.startsWith('DEPT-')) {
+          const num = Number(rawDeptId.replace('DEPT-', ''));
+          cleanDeptId = !isNaN(num) ? num : null;
+        } else {
+          const num = Number(rawDeptId);
+          cleanDeptId = !isNaN(num) ? num : null;
+        }
+      }
+
       const newCase = await caseService.createCase({
         student: selectedStudent,
         category: activeCategoryObj.label,
@@ -208,6 +268,9 @@ export const CaseCreatePage = () => {
         isConfidential,
         remarks,
         attachments,
+        departmentId: cleanDeptId,
+        departmentName: deptObj ? deptObj.name : selectedStudent?.department,
+        departmentCode: deptObj ? deptObj.code : selectedStudent?.departmentCode,
         reporter: currentUser,
       });
 
@@ -215,6 +278,7 @@ export const CaseCreatePage = () => {
       toast.success(`Case ${newCase.caseNumber} created successfully!`);
       setCurrentStep(5); // Completion step
     } catch (err) {
+      console.error('SUBMIT CASE ERROR in CaseCreatePage:', err);
       toast.error(err.message || 'Failed to submit case record.');
     } finally {
       setIsSubmitting(false);
@@ -379,6 +443,35 @@ export const CaseCreatePage = () => {
               </div>
             ) : (
               <div>
+                {currentUser?.role === 'STUDENT' && (
+                  <div className="alert alert-info p-3 mb-3 rounded-3 d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-2">
+                    <div className="small">
+                      <strong>Filing on your own behalf?</strong> You can automatically link your student record to this incident docket.
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSelectStudent({
+                          id: currentUser.id,
+                          numericId: currentUser.id,
+                          name: currentUser.name,
+                          rollNo: currentUser.rollNumber || currentUser.institutionalId || 'STUDENT',
+                          enrollmentNo: currentUser.rollNumber || currentUser.institutionalId || `ENR-${currentUser.id}`,
+                          email: currentUser.email,
+                          department: currentUser.department?.name || currentUser.departmentName || 'General',
+                          departmentCode: currentUser.department?.code || currentUser.departmentCode || '',
+                          course: 'Academic Scholar',
+                          semester: 'Current Term',
+                          section: 'Section A',
+                          avatar: currentUser.name ? currentUser.name.substring(0, 2).toUpperCase() : 'ST',
+                        });
+                      }}
+                      className="cx-btn cx-btn-teal cx-btn-sm text-nowrap"
+                    >
+                      <span>Select My Profile</span>
+                    </button>
+                  </div>
+                )}
                 <div className="position-relative mb-3">
                   <label htmlFor="student-search-input" className="cx-form-label">
                     Search Student Directory <span className="text-danger">*</span>
@@ -515,6 +608,37 @@ export const CaseCreatePage = () => {
                     </option>
                   ))}
                 </select>
+              </div>
+
+              {/* Academic Department */}
+              <div className="col-12 col-md-6">
+                <label htmlFor="case-department-select" className="cx-form-label">
+                  Academic Department <span className="text-danger">*</span>
+                </label>
+                <select
+                  id="case-department-select"
+                  className="cx-input"
+                  value={selectedDepartmentId}
+                  onChange={(e) => {
+                    setSelectedDepartmentId(e.target.value);
+                    setErrors((prev) => ({ ...prev, department: null }));
+                  }}
+                >
+                  {isLoadingDepartments ? (
+                    <option value="">Loading active departments...</option>
+                  ) : departments.length === 0 ? (
+                    <option value="">No active departments found</option>
+                  ) : (
+                    departments.map((dept) => (
+                      <option key={dept.id} value={dept.id}>
+                        {dept.name} ({dept.code})
+                      </option>
+                    ))
+                  )}
+                </select>
+                {errors.department && (
+                  <div className="text-danger small mt-1">{errors.department}</div>
+                )}
               </div>
 
               {/* Title */}
@@ -756,6 +880,9 @@ export const CaseCreatePage = () => {
                       Date & Time: {incidentDate} at {incidentTime}
                     </div>
                     <div className="small text-muted">Location: {location}</div>
+                    <div className="small text-muted">
+                      Department: <strong className="text-dark">{departments.find(d => String(d.id) === String(selectedDepartmentId))?.name || selectedStudent?.department || 'General'}</strong>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -846,7 +973,7 @@ export const CaseCreatePage = () => {
               </div>
               <div className="d-flex align-items-center justify-content-between mb-2">
                 <span className="small text-muted">Subject Student:</span>
-                <span className="small fw-semibold text-dark">{createdCase.student.name}</span>
+                <span className="small fw-semibold text-dark">{createdCase.student?.name || 'General Campus / Self'}</span>
               </div>
               <div className="d-flex align-items-center justify-content-between mb-2">
                 <span className="small text-muted">Category:</span>

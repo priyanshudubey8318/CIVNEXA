@@ -725,6 +725,10 @@ class AdminService {
     return this.getDepartments();
   }
 
+  async fetchDepartments({ search = '' } = {}) {
+    return this.syncDepartmentsWithBackend();
+  }
+
   getDepartments({ search = '' } = {}) {
     let depts = [];
     try {

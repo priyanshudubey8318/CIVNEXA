@@ -84,17 +84,25 @@ export const caseService = {
             categoryLabel: c.category,
             statusLabel: c.status,
             severity: c.priority,
-            summary: c.description,
+            summary: c.description || c.summary,
+            department: c.department?.name || c.departmentName || c.department || '',
+            departmentCode: c.department?.code || c.departmentCode || '',
             student: c.student ? {
               id: c.student.id,
-              name: `${c.student.firstName || ''} ${c.student.lastName || ''}`.trim() || c.student.email,
+              name: c.student.name || `${c.student.firstName || ''} ${c.student.lastName || ''}`.trim() || c.student.email,
               email: c.student.email,
               rollNo: c.student.institutionalId || '',
-              department: c.student.department || '',
+              department: c.student.department?.name || c.student.department || '',
             } : null,
+            reporter: c.reporter ? {
+              id: c.reporter.id,
+              name: c.reporter.name || `${c.reporter.firstName || ''} ${c.reporter.lastName || ''}`.trim() || c.reporter.email,
+              role: c.reporter.role,
+              department: c.reporter.department?.name || c.reporter.department || '',
+            } : c.reporter,
             assignedTo: c.assignedTo ? {
               id: c.assignedTo.id,
-              name: `${c.assignedTo.firstName || ''} ${c.assignedTo.lastName || ''}`.trim() || c.assignedTo.email,
+              name: c.assignedTo.name || `${c.assignedTo.firstName || ''} ${c.assignedTo.lastName || ''}`.trim() || c.assignedTo.email,
               role: c.assignedTo.role,
             } : null,
             activityTimeline: c.activities || [],
@@ -370,6 +378,9 @@ export const caseService = {
     remarks = '',
     attachments = [],
     reporter,
+    departmentId,
+    departmentName,
+    departmentCode,
   }) => {
     await new Promise((r) => setTimeout(r, 60));
 
@@ -386,6 +397,9 @@ export const caseService = {
     const caseNumber = generateCaseReference('CX');
     const nowIso = new Date().toISOString();
 
+    const resolvedDeptName = departmentName || student.department || 'General Administration';
+    const resolvedDeptCode = departmentCode || student.departmentCode || 'GEN';
+
     const newCase = {
       id: caseNumber,
       caseNumber,
@@ -397,8 +411,9 @@ export const caseService = {
       status: 'PENDING_VERIFICATION',
       statusLabel: 'Pending Verification',
       verificationStatus: 'PENDING',
-      department: student.department || 'Computer Science & Engineering',
-      departmentCode: student.departmentCode || 'CSE',
+      department: resolvedDeptName,
+      departmentCode: resolvedDeptCode,
+      departmentId: departmentId || student.departmentId || null,
       incidentDate: incidentDate ? new Date(incidentDate).toISOString() : nowIso,
       incidentTime: incidentTime || '12:00',
       reportedAt: nowIso,
@@ -407,10 +422,10 @@ export const caseService = {
       student: {
         id: student.id,
         name: student.name,
-        rollNo: student.rollNo,
-        enrollmentNo: student.enrollmentNo || student.rollNo,
+        rollNo: student.rollNo || student.institutionalId || '',
+        enrollmentNo: student.enrollmentNo || student.rollNo || student.institutionalId || '',
         email: student.email,
-        department: student.department,
+        department: resolvedDeptName,
         course: student.course || 'B.Tech',
         semester: student.semester || 'Semester 5',
         section: student.section || 'A',
@@ -422,14 +437,14 @@ export const caseService = {
             name: reporter.name,
             role: reporter.role,
             designation: reporter.title || reporter.roleLabel,
-            department: reporter.department,
+            department: reporter.department || resolvedDeptName,
           }
         : {
             id: 'FAC-3104',
             name: 'Dr. Ramesh Iyer',
             role: 'FACULTY',
             designation: 'Assistant Professor',
-            department: 'CSE',
+            department: resolvedDeptCode,
           },
       assignedTo: null,
       location: location || 'Campus Main Ground',
@@ -487,6 +502,15 @@ export const caseService = {
       if (!getAuthToken()) {
         throw new Error('Authentication required. Please sign in to create a case.');
       }
+      let cleanDeptId = departmentId;
+      if (typeof cleanDeptId === 'string' && cleanDeptId.startsWith('DEPT-')) {
+        const num = Number(cleanDeptId.replace('DEPT-', ''));
+        cleanDeptId = !isNaN(num) ? num : null;
+      } else if (cleanDeptId) {
+        const num = Number(cleanDeptId);
+        cleanDeptId = !isNaN(num) ? num : null;
+      }
+
       const backendResp = await apiClient.post('/cases', {
         title: title.trim(),
         summary: description.trim(),
@@ -494,17 +518,62 @@ export const caseService = {
         category: categoryKey || category || 'GENERAL_MISCONDUCT',
         priority: priority || 'MEDIUM',
         incidentDate: incidentDate || new Date().toISOString().split('T')[0],
+        incidentTime: incidentTime || '12:00',
         location: location || 'Campus Main Ground',
         confidential: Boolean(isConfidential),
-        studentInstitutionalId: student?.rollNo || student?.institutionalId || '22CSE041',
-        departmentName: student?.department || 'Computer Science & Engineering',
+        studentInstitutionalId: student?.rollNo || student?.institutionalId || student?.email,
+        studentRollOrEmail: student?.rollNo || student?.institutionalId || student?.email,
+        departmentId: cleanDeptId || null,
+        departmentName: resolvedDeptName,
+        departmentCode: resolvedDeptCode,
       });
       const saved = backendResp?.data || backendResp;
       if (saved?.id) {
         newCase.numericId = saved.id;
         newCase.caseNumber = saved.caseNumber || newCase.caseNumber;
         newCase.id = saved.caseNumber || newCase.id;
+        if (saved.department?.name) {
+          newCase.department = saved.department.name;
+          newCase.departmentCode = saved.department.code;
+        }
       }
+
+      // If attachments exist, upload them to /evidence/upload
+      if (Array.isArray(attachments) && attachments.length > 0 && newCase.caseNumber) {
+        const uploadedEvidence = [];
+        for (const att of attachments) {
+          try {
+            const rawFile = att instanceof File ? att : (att.rawFile || att.file);
+            if (rawFile) {
+              const formData = new FormData();
+              formData.append('file', rawFile);
+              formData.append('caseId', newCase.caseNumber);
+              formData.append('description', att.name || rawFile.name || 'Case attachment');
+              formData.append('evidenceType', 'DOCUMENT');
+
+              const evResp = await apiClient.post('/evidence/upload', formData, {
+                headers: { 'Content-Type': undefined },
+              });
+              const evData = evResp?.data || evResp;
+              uploadedEvidence.push({
+                id: evData.evidenceReference || evData.id || `EV-${Date.now()}`,
+                name: evData.fileName || rawFile.name,
+                size: evData.fileSize ? `${Math.round(evData.fileSize / 1024)} KB` : (att.size || '500 KB'),
+                type: evData.fileType || rawFile.type || 'application/octet-stream',
+                url: evData.fileUrl || '#',
+                uploadedAt: evData.uploadedAt || nowIso,
+              });
+            }
+          } catch (uploadErr) {
+            console.warn('Failed to upload evidence attachment:', uploadErr);
+          }
+        }
+        if (uploadedEvidence.length > 0) {
+          newCase.evidence = uploadedEvidence;
+          newCase.evidenceCount = uploadedEvidence.length;
+        }
+      }
+
       currentCases.unshift(newCase);
       saveCases(currentCases);
       return newCase;

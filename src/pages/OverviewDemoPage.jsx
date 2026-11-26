@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   FolderKanban,
@@ -57,6 +58,7 @@ import StudentDashboard from './dashboards/StudentDashboard';
 export const OverviewDemoPage = () => {
   const { currentRole, currentUser } = useAuth();
   const toast = useToast();
+  const navigate = useNavigate();
 
   // View mode: 'role_dashboard' (default) or 'legacy_showcase' (FE-1 demo)
   const [viewMode, setViewMode] = useState('role_dashboard');
@@ -460,10 +462,7 @@ export const OverviewDemoPage = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    toast.success('Incident reported successfully.');
-                    loadData();
-                  }}
+                  onClick={() => navigate('/cases/create')}
                   className="cx-btn cx-btn-teal"
                 >
                   <Plus size={16} />

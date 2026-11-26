@@ -331,7 +331,7 @@ export const evidenceService = {
         throw new Error('Authentication required to upload evidence.');
       }
       const response = await apiClient.post('/evidence/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        headers: { 'Content-Type': undefined },
       });
       return response.data || response;
     }

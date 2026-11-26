@@ -84,8 +84,14 @@ public class CaseService {
                     .or(() -> userRepository.findByUserReference(idStr))
                     .orElse(null);
         }
-        if (student == null && reporter != null && reporter.getRole() != null && reporter.getRole().name().equals("STUDENT") && request.getCaseType() == CaseType.GRIEVANCE) {
+        if (student == null && reporter != null && reporter.getRole() != null && reporter.getRole().name().equals("STUDENT")) {
             student = reporter;
+        }
+
+        if (dept == null && student != null && student.getDepartment() != null) {
+            dept = student.getDepartment();
+        } else if (dept == null && reporter != null && reporter.getDepartment() != null) {
+            dept = reporter.getDepartment();
         }
 
         CaseRecord record = new CaseRecord();

@@ -117,6 +117,18 @@ export const FacultyDashboard = ({ onInspectCase = null }) => {
           { label: 'In Proctorial Review', value: activeCases.length, variant: 'teal', icon: FolderKanban },
           { label: 'Resolved Inquiries', value: resolvedCases.length, variant: 'success', icon: CheckCircle2 },
         ]}
+        actions={
+          <div className="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('/cases/create')}
+              className="cx-btn cx-btn-teal"
+            >
+              <Plus size={16} />
+              <span>Report Incident</span>
+            </button>
+          </div>
+        }
       />
 
       {/* KPI Metric Cards */}

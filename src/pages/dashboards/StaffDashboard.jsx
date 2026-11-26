@@ -131,6 +131,18 @@ export const StaffDashboard = ({ onInspectCase = null }) => {
           { label: 'Pending Action', value: pendingStaffActions.length, variant: 'warning', icon: Clock },
           { label: 'Resolved Matters', value: resolvedStaffCases.length, variant: 'success', icon: CheckCircle2 },
         ]}
+        actions={
+          <div className="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('/cases/create')}
+              className="cx-btn cx-btn-teal"
+            >
+              <Plus size={16} />
+              <span>Report Incident</span>
+            </button>
+          </div>
+        }
       />
 
       {/* KPI Cards */}

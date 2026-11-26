@@ -164,6 +164,18 @@ export const HodDashboard = ({ onInspectCase = null }) => {
           { label: 'Pending HOD Sign-off', value: pendingVerifications, variant: 'danger', icon: FileCheck },
           { label: 'Resolved this Term', value: resolvedDeptCases, variant: 'success', icon: CheckCircle2 },
         ]}
+        actions={
+          <div className="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('/cases/create')}
+              className="cx-btn cx-btn-teal"
+            >
+              <Plus size={16} />
+              <span>Report Incident</span>
+            </button>
+          </div>
+        }
       />
 
       {/* KPI Metric Cards */}

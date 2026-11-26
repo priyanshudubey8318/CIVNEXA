@@ -56,6 +56,22 @@ public class CaseDTO {
         public void setPriority(Priority priority) { this.priority = priority; }
         public Long getDepartmentId() { return departmentId; }
         public void setDepartmentId(Long departmentId) { this.departmentId = departmentId; }
+
+        @com.fasterxml.jackson.annotation.JsonSetter("departmentId")
+        public void parseDepartmentId(Object deptVal) {
+            if (deptVal == null) return;
+            if (deptVal instanceof Number num) {
+                this.departmentId = num.longValue();
+            } else {
+                String s = deptVal.toString().trim();
+                if (s.startsWith("DEPT-")) s = s.substring(5).trim();
+                try {
+                    this.departmentId = Long.parseLong(s);
+                } catch (NumberFormatException ignored) {
+                    this.departmentId = null;
+                }
+            }
+        }
         public String getStudentRollOrEmail() { return studentRollOrEmail; }
         public void setStudentRollOrEmail(String studentRollOrEmail) {
             this.studentRollOrEmail = studentRollOrEmail;
@@ -267,6 +283,22 @@ public class CaseDTO {
         public void setDepartmentName(String departmentName) { this.departmentName = departmentName; }
         public Long getDepartmentId() { return departmentId; }
         public void setDepartmentId(Long departmentId) { this.departmentId = departmentId; }
+
+        @com.fasterxml.jackson.annotation.JsonSetter("departmentId")
+        public void parseDepartmentId(Object deptVal) {
+            if (deptVal == null) return;
+            if (deptVal instanceof Number num) {
+                this.departmentId = num.longValue();
+            } else {
+                String s = deptVal.toString().trim();
+                if (s.startsWith("DEPT-")) s = s.substring(5).trim();
+                try {
+                    this.departmentId = Long.parseLong(s);
+                } catch (NumberFormatException ignored) {
+                    this.departmentId = null;
+                }
+            }
+        }
         public UserResponse getStudent() { return student; }
         public void setStudent(UserResponse student) { this.student = student; }
         public UserResponse getReporter() { return reporter; }
