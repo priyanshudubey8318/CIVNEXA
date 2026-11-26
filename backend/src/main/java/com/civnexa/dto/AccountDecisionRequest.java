@@ -1,6 +1,8 @@
 package com.civnexa.dto;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import jakarta.validation.constraints.Size;
+import java.util.Map;
 
 public class AccountDecisionRequest {
 
@@ -12,6 +14,21 @@ public class AccountDecisionRequest {
 
     public AccountDecisionRequest(String reason) {
         this.reason = reason;
+    }
+
+    @JsonCreator
+    public static AccountDecisionRequest fromValue(Object value) {
+        if (value == null) {
+            return new AccountDecisionRequest();
+        }
+        if (value instanceof String s) {
+            return new AccountDecisionRequest(s);
+        }
+        if (value instanceof Map<?, ?> map) {
+            Object r = map.get("reason");
+            return new AccountDecisionRequest(r != null ? r.toString() : null);
+        }
+        return new AccountDecisionRequest(value.toString());
     }
 
     public String getReason() {

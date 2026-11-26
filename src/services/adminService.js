@@ -404,18 +404,6 @@ class AdminService {
     }
   }
 
-  async approveRegistration(userId) {
-    if (!userId) throw new Error('User ID is required');
-    const resp = await apiClient.post(`/admin/registrations/${userId}/approve`);
-    return resp?.data || resp;
-  }
-
-  async rejectRegistration(userId, reason) {
-    if (!userId) throw new Error('User ID is required');
-    const resp = await apiClient.post(`/admin/registrations/${userId}/reject`, { reason });
-    return resp?.data || resp;
-  }
-
   async searchStudents(query = '') {
     if (!getAuthToken()) {
       const users = this.getUsers({ role: 'STUDENT' });
@@ -1123,33 +1111,53 @@ class AdminService {
   }
 
   async approveRegistration(userId) {
+    if (!userId) throw new Error('User ID is required');
+    const targetId = !isNaN(Number(userId)) ? Number(userId) : userId;
     if (getAuthToken()) {
-      const response = await apiClient.post(`/admin/registrations/${userId}/approve`);
-      return response.data || response;
+      const response = await apiClient.post(`/admin/registrations/${targetId}/approve`);
+      return response?.data || response;
     }
     return this.toggleUserStatus(userId);
   }
 
   async rejectRegistration(userId, decision = {}) {
+    if (!userId) throw new Error('User ID is required');
+    const targetId = !isNaN(Number(userId)) ? Number(userId) : userId;
+    const payload = typeof decision === 'string'
+      ? { reason: decision.trim() }
+      : (decision && typeof decision === 'object' && decision.reason !== undefined
+        ? { reason: String(decision.reason || '').trim() }
+        : { reason: 'Roster verification could not be confirmed' });
+
     if (getAuthToken()) {
-      const response = await apiClient.post(`/admin/registrations/${userId}/reject`, decision);
-      return response.data || response;
+      const response = await apiClient.post(`/admin/registrations/${targetId}/reject`, payload);
+      return response?.data || response;
     }
     return this.toggleUserStatus(userId);
   }
 
   async suspendUser(userId, decision = {}) {
+    if (!userId) throw new Error('User ID is required');
+    const targetId = !isNaN(Number(userId)) ? Number(userId) : userId;
+    const payload = typeof decision === 'string'
+      ? { reason: decision.trim() }
+      : (decision && typeof decision === 'object' && decision.reason !== undefined
+        ? { reason: String(decision.reason || '').trim() }
+        : { reason: 'Administrative action' });
+
     if (getAuthToken()) {
-      const response = await apiClient.post(`/admin/users/${userId}/suspend`, decision);
-      return response.data || response;
+      const response = await apiClient.post(`/admin/users/${targetId}/suspend`, payload);
+      return response?.data || response;
     }
     return this.toggleUserStatus(userId);
   }
 
   async activateUser(userId) {
+    if (!userId) throw new Error('User ID is required');
+    const targetId = !isNaN(Number(userId)) ? Number(userId) : userId;
     if (getAuthToken()) {
-      const response = await apiClient.post(`/admin/users/${userId}/activate`);
-      return response.data || response;
+      const response = await apiClient.post(`/admin/users/${targetId}/activate`);
+      return response?.data || response;
     }
     return this.toggleUserStatus(userId);
   }

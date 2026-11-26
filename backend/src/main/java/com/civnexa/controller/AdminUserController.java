@@ -70,7 +70,7 @@ public class AdminUserController {
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'COORDINATOR')")
     public ResponseEntity<ApiResponse<UserResponse>> rejectRegistration(
             @PathVariable Long id,
-            @RequestBody(required = false) AccountDecisionRequest decision,
+            @Valid @RequestBody(required = false) AccountDecisionRequest decision,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User actor = principal != null ? principal.getUser() : null;
         UserResponse response = authService.rejectRegistration(id, decision, actor);
@@ -84,7 +84,7 @@ public class AdminUserController {
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN')")
     public ResponseEntity<ApiResponse<UserResponse>> suspendUser(
             @PathVariable Long id,
-            @RequestBody(required = false) AccountDecisionRequest decision,
+            @Valid @RequestBody(required = false) AccountDecisionRequest decision,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User actor = principal != null ? principal.getUser() : null;
         UserResponse response = authService.suspendUser(id, decision, actor);

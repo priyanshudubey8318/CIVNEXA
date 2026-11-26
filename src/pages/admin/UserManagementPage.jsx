@@ -135,9 +135,9 @@ export const UserManagementPage = () => {
 
   const handleReject = async (id, name) => {
     const reason = window.prompt(`Enter reason for rejecting registration of ${name}:`, 'Roster verification could not be confirmed');
-    if (!reason) return;
+    if (reason === null) return;
     try {
-      await adminService.rejectRegistration(id, reason);
+      await adminService.rejectRegistration(id, { reason: reason.trim() });
       toast.info(`Registration for ${name} rejected.`);
       loadPendingRegistrations();
       await loadUsers(pagination.page);
@@ -364,7 +364,7 @@ export const UserManagementPage = () => {
                           <div className="d-flex align-items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => handleApprove(u.id, u.name)}
+                              onClick={() => handleApprove(u.numericId || u.id, u.name)}
                               className="btn btn-sm btn-success py-1 px-2.5 d-flex align-items-center gap-1"
                               style={{ fontSize: '0.75rem' }}
                             >
@@ -373,7 +373,7 @@ export const UserManagementPage = () => {
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleReject(u.id, u.name)}
+                              onClick={() => handleReject(u.numericId || u.id, u.name)}
                               className="btn btn-sm btn-outline-danger py-1 px-2.5 d-flex align-items-center gap-1"
                               style={{ fontSize: '0.75rem' }}
                             >
@@ -575,7 +575,7 @@ export const UserManagementPage = () => {
                               <>
                                 <button
                                   type="button"
-                                  onClick={() => handleApprove(u.id, u.name)}
+                                  onClick={() => handleApprove(u.numericId || u.id, u.name)}
                                   className="btn btn-sm btn-success py-0.5 px-2 d-flex align-items-center gap-1"
                                   style={{ fontSize: '0.75rem' }}
                                   title="Approve registration"
@@ -585,7 +585,7 @@ export const UserManagementPage = () => {
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => handleReject(u.id, u.name)}
+                                  onClick={() => handleReject(u.numericId || u.id, u.name)}
                                   className="btn btn-sm btn-outline-danger py-0.5 px-2 d-flex align-items-center gap-1"
                                   style={{ fontSize: '0.75rem' }}
                                   title="Reject registration"
