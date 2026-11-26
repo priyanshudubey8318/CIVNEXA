@@ -53,6 +53,32 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error("Access denied. You lack required role permissions."));
     }
 
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolation(org.springframework.dao.DataIntegrityViolationException ex) {
+        String msg = (ex.getMessage() + (ex.getCause() != null ? " " + ex.getCause().getMessage() : "")).toLowerCase();
+        if (msg.contains("idx_user_email") || msg.contains("users.email") || msg.contains("unique_email") || (msg.contains("duplicate") && msg.contains("email"))) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(ApiResponse.error("Email address is already registered"));
+        } else if (msg.contains("idx_user_roll") || msg.contains("uk_user_roll") || msg.contains("roll_number") || (msg.contains("duplicate") && msg.contains("roll"))) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(ApiResponse.error("Institutional roll number is already registered"));
+        } else if (msg.contains("idx_user_ref") || msg.contains("user_reference")) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(ApiResponse.error("Institutional user reference collision occurred. Please retry."));
+        } else if (msg.contains("fk_user_department") || msg.contains("department")) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error("Invalid academic department reference"));
+        }
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error("Database constraint violation occurred: a conflicting record already exists"));
+    }
+
+    @ExceptionHandler(jakarta.validation.ConstraintViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleConstraintViolation(jakarta.validation.ConstraintViolationException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("Validation error: " + ex.getMessage()));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleGenericException(Exception ex) {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

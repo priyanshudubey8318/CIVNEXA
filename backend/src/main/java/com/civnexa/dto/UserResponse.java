@@ -162,6 +162,16 @@ public class UserResponse {
         this.rollNumber = rollNumber;
     }
 
+    public String getInstitutionalId() {
+        return rollNumber;
+    }
+
+    public void setInstitutionalId(String institutionalId) {
+        if (this.rollNumber == null || this.rollNumber.trim().isEmpty()) {
+            this.rollNumber = institutionalId;
+        }
+    }
+
     public String getEnrollmentNumber() {
         return enrollmentNumber;
     }

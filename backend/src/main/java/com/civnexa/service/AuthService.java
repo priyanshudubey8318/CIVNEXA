@@ -145,6 +145,10 @@ public class AuthService {
         if (request.getEmail() == null || request.getEmail().trim().isEmpty()) {
             throw new ApiException("Email is required", HttpStatus.BAD_REQUEST);
         }
+        String rawEmail = request.getEmail().trim();
+        if (!rawEmail.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$")) {
+            throw new ApiException("Invalid institutional email format", HttpStatus.BAD_REQUEST);
+        }
 
         // 2. Validate password complexity policy (including strict 72 UTF-8 byte BCrypt limit)
         PasswordValidator.validate(request.getPassword());
@@ -158,21 +162,28 @@ public class AuthService {
         }
 
         // 4. Normalize and pre-check email uniqueness (case-insensitive)
-        String normalizedEmail = request.getEmail().trim().toLowerCase();
+        String normalizedEmail = rawEmail.toLowerCase();
         if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new ApiException("Email address is already registered", HttpStatus.CONFLICT);
         }
 
-        // 5. Pre-check roll number uniqueness if provided
-        String rollNumber = null;
-        if (request.getRollNumber() != null && !request.getRollNumber().trim().isEmpty()) {
-            rollNumber = request.getRollNumber().trim();
-            if (userRepository.existsByRollNumber(rollNumber)) {
-                throw new ApiException("Roll number is already registered", HttpStatus.CONFLICT);
-            }
+        // 5. Pre-check institutional ID / roll number: mandatory, format, and uniqueness
+        String rawRoll = request.getRollNumber();
+        if (rawRoll == null || rawRoll.trim().isEmpty()) {
+            throw new ApiException("Institutional ID / roll number is required", HttpStatus.BAD_REQUEST);
+        }
+        String rollNumber = rawRoll.trim();
+        if (rollNumber.length() < 3 || rollNumber.length() > 30) {
+            throw new ApiException("Institutional ID / roll number must be between 3 and 30 characters", HttpStatus.BAD_REQUEST);
+        }
+        if (!rollNumber.matches("^[a-zA-Z0-9/_-]+$")) {
+            throw new ApiException("Institutional ID / roll number contains invalid characters (only alphanumeric, hyphens, underscores, and slashes permitted)", HttpStatus.BAD_REQUEST);
+        }
+        if (userRepository.existsByRollNumberIgnoreCase(rollNumber)) {
+            throw new ApiException("Institutional roll number is already registered", HttpStatus.CONFLICT);
         }
 
-        // 6. Validate department reference if provided
+        // 6. Validate department reference: required, must exist, must be ACTIVE
         Department department = null;
         if (request.getDepartmentId() != null) {
             department = departmentRepository.findById(request.getDepartmentId())
@@ -180,9 +191,16 @@ public class AuthService {
                             HttpStatus.BAD_REQUEST));
         } else if (request.getDepartment() != null && !request.getDepartment().trim().isEmpty()) {
             String deptName = request.getDepartment().trim();
-            department = departmentRepository.findByName(deptName)
-                    .or(() -> departmentRepository.findByCode(deptName))
-                    .orElse(null);
+            department = departmentRepository.findByNameIgnoreCase(deptName)
+                    .or(() -> departmentRepository.findByCodeIgnoreCase(deptName))
+                    .orElseThrow(() -> new ApiException("Department not found with name: " + deptName, HttpStatus.BAD_REQUEST));
+        } else {
+            throw new ApiException("Academic department is required", HttpStatus.BAD_REQUEST);
+        }
+
+        if (!"ACTIVE".equalsIgnoreCase(department.getStatus())) {
+            throw new ApiException("Selected department is inactive and not accepting registrations: " + department.getName(),
+                    HttpStatus.BAD_REQUEST);
         }
 
         // 7. Hash password using configured BCryptPasswordEncoder (safe: length verified <= 72 bytes)
@@ -959,13 +977,17 @@ public class AuthService {
         if (request.getEmail() == null || request.getEmail().trim().isEmpty()) {
             throw new ApiException("Email is required", HttpStatus.BAD_REQUEST);
         }
+        String rawEmail = request.getEmail().trim();
+        if (!rawEmail.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$")) {
+            throw new ApiException("Invalid email format", HttpStatus.BAD_REQUEST);
+        }
         String password = request.getPassword();
         if (password == null || password.trim().isEmpty()) {
             password = "TempPassword@123";
         }
         PasswordValidator.validate(password);
 
-        String normalizedEmail = request.getEmail().trim().toLowerCase();
+        String normalizedEmail = rawEmail.toLowerCase();
         if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new ApiException("Email address is already registered", HttpStatus.CONFLICT);
         }
@@ -973,19 +995,32 @@ public class AuthService {
         String rollNumber = null;
         if (request.getRollNumber() != null && !request.getRollNumber().trim().isEmpty()) {
             rollNumber = request.getRollNumber().trim();
-            if (userRepository.existsByRollNumber(rollNumber)) {
-                throw new ApiException("Roll number is already registered", HttpStatus.CONFLICT);
+            if (rollNumber.length() < 3 || rollNumber.length() > 30) {
+                throw new ApiException("Institutional ID / roll number must be between 3 and 30 characters", HttpStatus.BAD_REQUEST);
+            }
+            if (!rollNumber.matches("^[a-zA-Z0-9/_-]+$")) {
+                throw new ApiException("Institutional ID / roll number contains invalid characters (only alphanumeric, hyphens, underscores, and slashes permitted)", HttpStatus.BAD_REQUEST);
+            }
+            if (userRepository.existsByRollNumberIgnoreCase(rollNumber)) {
+                throw new ApiException("Institutional roll number is already registered", HttpStatus.CONFLICT);
             }
         }
 
         Department department = null;
         if (request.getDepartmentId() != null) {
-            department = departmentRepository.findById(request.getDepartmentId()).orElse(null);
+            department = departmentRepository.findById(request.getDepartmentId())
+                    .orElseThrow(() -> new ApiException("Department not found with ID: " + request.getDepartmentId(), HttpStatus.BAD_REQUEST));
+            if (!"ACTIVE".equalsIgnoreCase(department.getStatus())) {
+                throw new ApiException("Selected department is inactive: " + department.getName(), HttpStatus.BAD_REQUEST);
+            }
         } else if (request.getDepartment() != null && !request.getDepartment().trim().isEmpty()) {
             String deptName = request.getDepartment().trim();
             department = departmentRepository.findByNameIgnoreCase(deptName)
                     .or(() -> departmentRepository.findByCodeIgnoreCase(deptName))
-                    .orElse(null);
+                    .orElseThrow(() -> new ApiException("Department not found with name: " + deptName, HttpStatus.BAD_REQUEST));
+            if (!"ACTIVE".equalsIgnoreCase(department.getStatus())) {
+                throw new ApiException("Selected department is inactive: " + department.getName(), HttpStatus.BAD_REQUEST);
+            }
         }
 
         RoleType role = request.getRole() != null ? request.getRole() : RoleType.STUDENT;
@@ -1045,17 +1080,34 @@ public class AuthService {
             user.setRole(request.getRole());
         }
         if (request.getDepartmentId() != null) {
-            Department department = departmentRepository.findById(request.getDepartmentId()).orElse(null);
+            Department department = departmentRepository.findById(request.getDepartmentId())
+                    .orElseThrow(() -> new ApiException("Department not found with ID: " + request.getDepartmentId(), HttpStatus.BAD_REQUEST));
+            if (!"ACTIVE".equalsIgnoreCase(department.getStatus())) {
+                throw new ApiException("Selected department is inactive: " + department.getName(), HttpStatus.BAD_REQUEST);
+            }
             user.setDepartment(department);
         } else if (request.getDepartment() != null && !request.getDepartment().trim().isEmpty()) {
             String deptName = request.getDepartment().trim();
             Department department = departmentRepository.findByNameIgnoreCase(deptName)
                     .or(() -> departmentRepository.findByCodeIgnoreCase(deptName))
-                    .orElse(null);
+                    .orElseThrow(() -> new ApiException("Department not found with name: " + deptName, HttpStatus.BAD_REQUEST));
+            if (!"ACTIVE".equalsIgnoreCase(department.getStatus())) {
+                throw new ApiException("Selected department is inactive: " + department.getName(), HttpStatus.BAD_REQUEST);
+            }
             user.setDepartment(department);
         }
-        if (request.getRollNumber() != null) {
-            user.setRollNumber(request.getRollNumber().trim());
+        if (request.getRollNumber() != null && !request.getRollNumber().trim().isEmpty()) {
+            String newRoll = request.getRollNumber().trim();
+            if (newRoll.length() < 3 || newRoll.length() > 30) {
+                throw new ApiException("Institutional ID / roll number must be between 3 and 30 characters", HttpStatus.BAD_REQUEST);
+            }
+            if (!newRoll.matches("^[a-zA-Z0-9/_-]+$")) {
+                throw new ApiException("Institutional ID / roll number contains invalid characters", HttpStatus.BAD_REQUEST);
+            }
+            if (!newRoll.equalsIgnoreCase(user.getRollNumber()) && userRepository.existsByRollNumberIgnoreCase(newRoll)) {
+                throw new ApiException("Institutional roll number is already registered to another account", HttpStatus.CONFLICT);
+            }
+            user.setRollNumber(newRoll);
         }
         if (request.getCourse() != null) {
             user.setCourse(request.getCourse().trim());

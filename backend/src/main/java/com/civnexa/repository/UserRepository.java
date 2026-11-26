@@ -63,6 +63,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByRollNumber(String rollNumber);
 
+    boolean existsByRollNumberIgnoreCase(String rollNumber);
+
+    Optional<User> findByRollNumberIgnoreCase(String rollNumber);
+
     boolean existsByRole(RoleType role);
 
     @EntityGraph(attributePaths = {"department"})

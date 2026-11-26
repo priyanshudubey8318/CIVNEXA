@@ -137,18 +137,30 @@ public class RegisterRequest {
     }
 
     public String getRollNumber() {
-        if ((rollNumber == null || rollNumber.trim().isEmpty()) && institutionalId != null && !institutionalId.trim().isEmpty()) {
+        if (rollNumber != null && !rollNumber.trim().isEmpty()) {
+            return rollNumber.trim();
+        }
+        if (institutionalId != null && !institutionalId.trim().isEmpty()) {
             return institutionalId.trim();
         }
-        return rollNumber;
+        return null;
     }
 
     public void setRollNumber(String rollNumber) {
         this.rollNumber = rollNumber;
+        if (this.institutionalId == null || this.institutionalId.trim().isEmpty()) {
+            this.institutionalId = rollNumber;
+        }
     }
 
     public String getInstitutionalId() {
-        return institutionalId;
+        if (institutionalId != null && !institutionalId.trim().isEmpty()) {
+            return institutionalId.trim();
+        }
+        if (rollNumber != null && !rollNumber.trim().isEmpty()) {
+            return rollNumber.trim();
+        }
+        return null;
     }
 
     public void setInstitutionalId(String institutionalId) {

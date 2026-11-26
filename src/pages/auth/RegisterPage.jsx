@@ -86,6 +86,13 @@ export const RegisterPage = () => {
     }
     if (!institutionalId.trim()) {
       clientErrors.institutionalId = 'Institutional roll number is required.';
+    } else if (institutionalId.trim().length < 3 || institutionalId.trim().length > 30) {
+      clientErrors.institutionalId = 'Institutional ID must be between 3 and 30 characters.';
+    } else if (!/^[a-zA-Z0-9/_-]+$/.test(institutionalId.trim())) {
+      clientErrors.institutionalId = 'Institutional ID contains invalid characters (only alphanumeric, hyphens, underscores, and slashes permitted).';
+    }
+    if (!departmentId && (!department || !department.trim())) {
+      clientErrors.department = 'Academic department is required.';
     }
     if (!password) {
       clientErrors.password = 'Password is required.';
@@ -144,6 +151,21 @@ export const RegisterPage = () => {
           setErrorMessage(err.fieldErrors[firstFieldKey] || err.message || 'Validation failed for one or more fields.');
         } else {
           setErrorMessage(err.message || 'Registration failed.');
+          if (err.status === 409) {
+            if (err.message && err.message.toLowerCase().includes('roll')) {
+              setFieldErrors((prev) => ({ ...prev, institutionalId: err.message, rollNumber: err.message }));
+            } else if (err.message && err.message.toLowerCase().includes('email')) {
+              setFieldErrors((prev) => ({ ...prev, email: err.message }));
+            }
+          } else if (err.status === 400) {
+            if (err.message && err.message.toLowerCase().includes('department')) {
+              setFieldErrors((prev) => ({ ...prev, department: err.message, departmentId: err.message }));
+            } else if (err.message && (err.message.toLowerCase().includes('roll') || err.message.toLowerCase().includes('institutional id'))) {
+              setFieldErrors((prev) => ({ ...prev, institutionalId: err.message, rollNumber: err.message }));
+            } else if (err.message && err.message.toLowerCase().includes('email')) {
+              setFieldErrors((prev) => ({ ...prev, email: err.message }));
+            }
+          }
         }
       }
     } finally {

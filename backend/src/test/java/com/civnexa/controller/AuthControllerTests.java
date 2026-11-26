@@ -92,6 +92,7 @@ public class AuthControllerTests {
         activeStudent.setRole(RoleType.STUDENT);
         activeStudent.setStatus("ACTIVE");
         activeStudent.setDepartment(department);
+        activeStudent.setRollNumber("ROLL-AUTH-001");
         activeStudent = userRepository.saveAndFlush(activeStudent);
 
         pendingStudent = new User();
@@ -224,7 +225,7 @@ public class AuthControllerTests {
     void testRegisterWhenPublicRegistrationEnabled() throws Exception {
         authController.setPublicRegistrationEnabled(true);
 
-        String json = "{\"name\":\"Kavya Nair\",\"email\":\"kavya.nair@institution.edu\",\"password\":\"Secur3P@ssword2026\",\"role\":\"STUDENT\",\"departmentId\":"
+        String json = "{\"name\":\"Kavya Nair\",\"email\":\"kavya.nair@institution.edu\",\"password\":\"Secur3P@ssword2026\",\"role\":\"STUDENT\",\"institutionalId\":\"22CSE045\",\"departmentId\":"
                 + department.getId() + "}";
 
         mockMvc.perform(post("/auth/register")
@@ -469,7 +470,8 @@ public class AuthControllerTests {
     void testRegisterWithFirstAndLastName() throws Exception {
         authController.setPublicRegistrationEnabled(true);
 
-        String json = "{\"firstName\":\"Rohan\",\"lastName\":\"Verma\",\"email\":\"rohan.verma@institution.edu\",\"password\":\"Secur3P@ssword2026\",\"role\":\"STUDENT\",\"institutionalId\":\"22CSE999\"}";
+        String json = "{\"firstName\":\"Rohan\",\"lastName\":\"Verma\",\"email\":\"rohan.verma@institution.edu\",\"password\":\"Secur3P@ssword2026\",\"role\":\"STUDENT\",\"institutionalId\":\"22CSE999\",\"departmentId\":"
+                + department.getId() + "}";
 
         mockMvc.perform(post("/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -490,7 +492,8 @@ public class AuthControllerTests {
     void testRegisterDuplicateEmailReturns409() throws Exception {
         authController.setPublicRegistrationEnabled(true);
 
-        String json = "{\"name\":\"Duplicate User\",\"email\":\"aarav.mehta@institution.edu\",\"password\":\"Secur3P@ssword2026\",\"role\":\"STUDENT\"}";
+        String json = "{\"name\":\"Duplicate User\",\"email\":\"aarav.mehta@institution.edu\",\"password\":\"Secur3P@ssword2026\",\"role\":\"STUDENT\",\"institutionalId\":\"22CSE998\",\"departmentId\":"
+                + department.getId() + "}";
 
         mockMvc.perform(post("/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -498,6 +501,106 @@ public class AuthControllerTests {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.success", is(false)))
                 .andExpect(jsonPath("$.message", containsString("already registered")));
+    }
+
+    @Test
+    @DisplayName("POST /auth/register returns HTTP 409 Conflict when registering duplicate institutional ID / roll number")
+    void testRegisterDuplicateRollNumberReturns409() throws Exception {
+        authController.setPublicRegistrationEnabled(true);
+
+        String json = "{\"name\":\"Duplicate Roll Student\",\"email\":\"unique.student@institution.edu\",\"password\":\"Secur3P@ssword2026\",\"role\":\"STUDENT\",\"institutionalId\":\""
+                + activeStudent.getRollNumber() + "\",\"departmentId\":" + department.getId() + "}";
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success", is(false)))
+                .andExpect(jsonPath("$.message", containsString("Institutional roll number is already registered")));
+    }
+
+    @Test
+    @DisplayName("POST /auth/register returns HTTP 400 when departmentId and department name are missing")
+    void testRegisterMissingDepartmentReturns400() throws Exception {
+        authController.setPublicRegistrationEnabled(true);
+
+        String json = "{\"name\":\"No Dept Student\",\"email\":\"no.dept@institution.edu\",\"password\":\"Secur3P@ssword2026\",\"role\":\"STUDENT\",\"institutionalId\":\"22CSE888\"}";
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success", is(false)))
+                .andExpect(jsonPath("$.message", containsString("Academic department is required")));
+    }
+
+    @Test
+    @DisplayName("POST /auth/register returns HTTP 400 when departmentId does not exist")
+    void testRegisterNonExistentDepartmentReturns400() throws Exception {
+        authController.setPublicRegistrationEnabled(true);
+
+        String json = "{\"name\":\"Bad Dept Student\",\"email\":\"bad.dept@institution.edu\",\"password\":\"Secur3P@ssword2026\",\"role\":\"STUDENT\",\"institutionalId\":\"22CSE887\",\"departmentId\":999999}";
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success", is(false)))
+                .andExpect(jsonPath("$.message", containsString("Department not found with ID: 999999")));
+    }
+
+    @Test
+    @DisplayName("POST /auth/register returns HTTP 400 when selected department is inactive")
+    void testRegisterInactiveDepartmentReturns400() throws Exception {
+        authController.setPublicRegistrationEnabled(true);
+
+        Department inactiveDept = new Department();
+        inactiveDept.setCode("INACTIVE_ARCH");
+        inactiveDept.setName("Architecture (Decommissioned)");
+        inactiveDept.setStatus("INACTIVE");
+        inactiveDept = departmentRepository.saveAndFlush(inactiveDept);
+
+        String json = "{\"name\":\"Arch Student\",\"email\":\"arch.student@institution.edu\",\"password\":\"Secur3P@ssword2026\",\"role\":\"STUDENT\",\"institutionalId\":\"22ARC001\",\"departmentId\":"
+                + inactiveDept.getId() + "}";
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success", is(false)))
+                .andExpect(jsonPath("$.message", containsString("Selected department is inactive")));
+    }
+
+    @Test
+    @DisplayName("POST /auth/register returns HTTP 400 when institutional ID is missing or empty")
+    void testRegisterMissingInstitutionalIdReturns400() throws Exception {
+        authController.setPublicRegistrationEnabled(true);
+
+        String json = "{\"name\":\"No Roll Student\",\"email\":\"no.roll@institution.edu\",\"password\":\"Secur3P@ssword2026\",\"role\":\"STUDENT\",\"institutionalId\":\"   \",\"departmentId\":"
+                + department.getId() + "}";
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success", is(false)))
+                .andExpect(jsonPath("$.message", containsString("Institutional ID / roll number is required")));
+    }
+
+    @Test
+    @DisplayName("POST /auth/register returns HTTP 400 when institutional ID is malformed or too short")
+    void testRegisterMalformedInstitutionalIdReturns400() throws Exception {
+        authController.setPublicRegistrationEnabled(true);
+
+        String json = "{\"name\":\"Short Roll Student\",\"email\":\"short.roll@institution.edu\",\"password\":\"Secur3P@ssword2026\",\"role\":\"STUDENT\",\"institutionalId\":\"AB\",\"departmentId\":"
+                + department.getId() + "}";
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success", is(false)))
+                .andExpect(jsonPath("$.message", containsString("Institutional ID / roll number must be between 3 and 30 characters")));
     }
 
     @Test

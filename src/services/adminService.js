@@ -489,7 +489,8 @@ class AdminService {
         departmentId: departmentId ? Number(departmentId) : null,
         password: 'TempPassword@123',
         designation: designation || role,
-        rollNumber: role === 'STUDENT' ? (employeeId || `STU-${Date.now().toString().slice(-4)}`) : null,
+        rollNumber: employeeId ? employeeId.trim() : (role === 'STUDENT' ? `STU-${Date.now().toString().slice(-4)}` : null),
+        institutionalId: employeeId ? employeeId.trim() : (role === 'STUDENT' ? `STU-${Date.now().toString().slice(-4)}` : null),
       }).then((resp) => {
         const saved = resp?.data?.data || resp?.data || resp;
         const newUser = {
@@ -576,6 +577,8 @@ class AdminService {
           departmentId: updates.departmentId !== undefined ? (updates.departmentId ? Number(updates.departmentId) : null) : undefined,
           designation: updates.designation || user.designation,
           status: updates.status || user.status,
+          rollNumber: (updates.employeeId || updates.rollNumber || updates.institutionalId) ? (updates.employeeId || updates.rollNumber || updates.institutionalId).trim() : undefined,
+          institutionalId: (updates.employeeId || updates.rollNumber || updates.institutionalId) ? (updates.employeeId || updates.rollNumber || updates.institutionalId).trim() : undefined,
         }).then((resp) => {
           const saved = resp?.data?.data || resp?.data || resp;
           if (idx !== -1) {

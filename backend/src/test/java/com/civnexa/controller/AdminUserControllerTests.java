@@ -243,4 +243,54 @@ public class AdminUserControllerTests {
                 .andExpect(jsonPath("$.success", equalTo(true)))
                 .andExpect(jsonPath("$.data.content[*].email", hasItem("ada.lovelace@civnexa.edu")));
     }
+
+    @Test
+    @DisplayName("Admin creating user with duplicate roll number returns 409 Conflict")
+    void testCreateUserWithDuplicateRollNumberReturns409() throws Exception {
+        String json = "{\"name\":\"Duplicate Roll Student\",\"email\":\"dup.roll@civnexa.edu\",\"role\":\"STUDENT\",\"rollNumber\":\"ROLL-ACTIVE-002\",\"departmentId\":"
+                + meDept.getId() + ",\"password\":\"TempPassword@123\"}";
+
+        mockMvc.perform(post("/api/v1/admin/users")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success", equalTo(false)))
+                .andExpect(jsonPath("$.message", containsString("Institutional roll number is already registered")));
+    }
+
+    @Test
+    @DisplayName("Admin creating user with inactive department returns 400 Bad Request")
+    void testCreateUserWithInactiveDepartmentReturns400() throws Exception {
+        Department inactive = new Department();
+        inactive.setCode("INACTIVE_DEPT");
+        inactive.setName("Decommissioned Dept");
+        inactive.setStatus("INACTIVE");
+        inactive = departmentRepository.saveAndFlush(inactive);
+
+        String json = "{\"name\":\"New Person\",\"email\":\"new.person@civnexa.edu\",\"role\":\"FACULTY\",\"departmentId\":"
+                + inactive.getId() + ",\"password\":\"TempPassword@123\"}";
+
+        mockMvc.perform(post("/api/v1/admin/users")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success", equalTo(false)))
+                .andExpect(jsonPath("$.message", containsString("Selected department is inactive")));
+    }
+
+    @Test
+    @DisplayName("Admin creating user with non-existent departmentId returns 400 Bad Request")
+    void testCreateUserWithNonExistentDepartmentReturns400() throws Exception {
+        String json = "{\"name\":\"Ghost Dept Person\",\"email\":\"ghost.person@civnexa.edu\",\"role\":\"FACULTY\",\"departmentId\":999999,\"password\":\"TempPassword@123\"}";
+
+        mockMvc.perform(post("/api/v1/admin/users")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success", equalTo(false)))
+                .andExpect(jsonPath("$.message", containsString("Department not found with ID: 999999")));
+    }
 }
