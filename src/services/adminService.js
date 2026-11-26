@@ -298,10 +298,71 @@ class AdminService {
   // 1. USER DIRECTORY MANAGEMENT
   // ==========================================
 
+  async fetchUsers({ search = '', role = 'ALL', department = 'ALL', departmentId = null, status = 'ALL', page = 0, size = 20, sort = 'createdAt,desc' } = {}) {
+    if (getAuthToken()) {
+      try {
+        const params = { page, size, sort };
+        if (search && search.trim()) params.search = search.trim();
+        if (role && role !== 'ALL') params.role = role;
+        if (status && status !== 'ALL') params.status = status;
+        if (departmentId) params.departmentId = departmentId;
+
+        const resp = await apiClient.get('/admin/users', { params });
+        const dataPayload = resp?.data || resp;
+        const content = dataPayload?.content || (Array.isArray(dataPayload) ? dataPayload : []);
+        const mapped = content.map((u) => ({
+          id: u.id ? String(u.id) : u.userReference,
+          numericId: u.id,
+          userReference: u.userReference,
+          name: u.name,
+          email: u.email,
+          role: u.role,
+          department: u.departmentName || u.departmentCode || 'General Administration',
+          departmentCode: u.departmentCode || 'GEN',
+          status: u.status || 'ACTIVE',
+          rollNo: u.rollNumber || '',
+          enrollmentNumber: u.enrollmentNumber || '',
+          course: u.course || '',
+          semester: u.semester || '',
+          section: u.section || '',
+          createdAt: u.createdAt,
+          avatar: u.name ? u.name.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase() : 'US',
+        }));
+
+        // Synchronize local cache with latest data
+        const currentCached = this.getUsers();
+        const mergedMap = new Map();
+        currentCached.forEach(u => mergedMap.set(String(u.id), u));
+        mapped.forEach(u => mergedMap.set(String(u.id), u));
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(Array.from(mergedMap.values())));
+
+        return {
+          content: mapped,
+          totalElements: dataPayload?.totalElements ?? mapped.length,
+          totalPages: dataPayload?.totalPages ?? 1,
+          number: dataPayload?.number ?? page,
+          size: dataPayload?.size ?? size,
+        };
+      } catch (err) {
+        console.warn('Backend user fetch failed, falling back to local dataset', err);
+      }
+    }
+
+    // Synchronous fallback from local store
+    const localFiltered = this.getUsers({ search, role, department, status });
+    return {
+      content: localFiltered.slice(page * size, (page + 1) * size),
+      totalElements: localFiltered.length,
+      totalPages: Math.ceil(localFiltered.length / size) || 1,
+      number: page,
+      size,
+    };
+  }
+
   async syncUsersWithBackend() {
     if (!getAuthToken()) return this.getUsers();
     try {
-      const resp = await apiClient.get('/admin/users?size=100');
+      const resp = await apiClient.get('/admin/users?size=100&sort=createdAt,desc');
       const pageData = resp?.data?.content || resp?.content || resp?.data || resp;
       if (Array.isArray(pageData) && pageData.length > 0) {
         const mapped = pageData.map((u) => ({
@@ -319,6 +380,7 @@ class AdminService {
           course: u.course || '',
           semester: u.semester || '',
           section: u.section || '',
+          createdAt: u.createdAt,
           avatar: u.name ? u.name.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase() : 'US',
         }));
         localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(mapped));
@@ -393,7 +455,14 @@ class AdminService {
     }
 
     if (status && status !== 'ALL') {
-      users = users.filter((u) => (u.status || 'ACTIVE') === status);
+      const target = status.toUpperCase();
+      users = users.filter((u) => {
+        const uStatus = (u.status || 'ACTIVE').toUpperCase();
+        if (target === 'DEACTIVATED' || target === 'INACTIVE') {
+          return uStatus === 'DEACTIVATED' || uStatus === 'INACTIVE';
+        }
+        return uStatus === target;
+      });
     }
 
     if (search && search.trim()) {

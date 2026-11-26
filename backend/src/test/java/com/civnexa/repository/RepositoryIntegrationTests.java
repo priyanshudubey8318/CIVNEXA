@@ -7,6 +7,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -472,5 +476,56 @@ class RepositoryIntegrationTests {
 
         assertThat(importJobRepository.findById(jobId)).isEmpty();
         assertThat(importJobRepository.findByJobReference("IMP-DEL-001")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Verify UserRepository.findWithFilters across status, role, department, and search query")
+    void testUserRepositoryFindWithFilters() {
+        Department cse = createDepartment("CSE_FLT", "CSE Filter Dept");
+        Department me = createDepartment("ME_FLT", "ME Filter Dept");
+
+        User activeStudent = createUser("STU-F-01", "Arjun Verma", "arjun.verma@institution.edu", RoleType.STUDENT, cse);
+        activeStudent.setRollNumber("ROLL-CSE-01");
+        userRepository.save(activeStudent);
+
+        User pendingStudent = createUser("STU-F-02", "Priya Nair", "priya.nair@institution.edu", RoleType.STUDENT, me);
+        pendingStudent.setStatus("PENDING_APPROVAL");
+        pendingStudent.setRollNumber("ROLL-ME-02");
+        userRepository.save(pendingStudent);
+
+        User activeFaculty = createUser("FAC-F-03", "Dr. Vikram Singh", "vikram.singh@institution.edu", RoleType.FACULTY, cse);
+        activeFaculty.setStatus("ACTIVE");
+        userRepository.save(activeFaculty);
+
+        userRepository.flush();
+
+        Pageable pageable = PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "createdAt"));
+
+        // 1. Filter by status PENDING_APPROVAL
+        Page<User> pendingUsers = userRepository.findWithFilters("PENDING_APPROVAL", null, null, null, pageable);
+        assertThat(pendingUsers.getContent()).extracting(User::getUserReference).contains("STU-F-02");
+        assertThat(pendingUsers.getContent()).extracting(User::getUserReference).doesNotContain("STU-F-01", "FAC-F-03");
+
+        // 2. Filter by role STUDENT
+        Page<User> students = userRepository.findWithFilters(null, RoleType.STUDENT, null, null, pageable);
+        assertThat(students.getContent()).extracting(User::getUserReference).contains("STU-F-01", "STU-F-02");
+        assertThat(students.getContent()).extracting(User::getUserReference).doesNotContain("FAC-F-03");
+
+        // 3. Filter by department
+        Page<User> meUsers = userRepository.findWithFilters(null, null, me.getId(), null, pageable);
+        assertThat(meUsers.getContent()).extracting(User::getUserReference).contains("STU-F-02");
+        assertThat(meUsers.getContent()).extracting(User::getUserReference).doesNotContain("STU-F-01", "FAC-F-03");
+
+        // 4. Search by name query
+        Page<User> priyaResults = userRepository.findWithFilters(null, null, null, "Priya", pageable);
+        assertThat(priyaResults.getContent()).extracting(User::getUserReference).contains("STU-F-02");
+
+        // 5. Search by roll number query
+        Page<User> rollResults = userRepository.findWithFilters(null, null, null, "ROLL-CSE-01", pageable);
+        assertThat(rollResults.getContent()).extracting(User::getUserReference).contains("STU-F-01");
+
+        // 6. Search by email query
+        Page<User> emailResults = userRepository.findWithFilters(null, null, null, "vikram.singh", pageable);
+        assertThat(emailResults.getContent()).extracting(User::getUserReference).contains("FAC-F-03");
     }
 }

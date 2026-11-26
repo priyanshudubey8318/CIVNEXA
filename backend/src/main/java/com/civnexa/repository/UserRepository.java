@@ -52,4 +52,19 @@ public interface UserRepository extends JpaRepository<User, Long> {
             "LOWER(u.email) LIKE LOWER(CONCAT('%', :query, '%')))")
     List<User> searchByRoleAndQuery(@org.springframework.data.repository.query.Param("role") RoleType role,
                                    @org.springframework.data.repository.query.Param("query") String query);
+
+    @org.springframework.data.jpa.repository.Query("SELECT u FROM User u WHERE " +
+            "(:status IS NULL OR u.status = :status) AND " +
+            "(:role IS NULL OR u.role = :role) AND " +
+            "(:departmentId IS NULL OR (u.department IS NOT NULL AND u.department.id = :departmentId)) AND " +
+            "(:query IS NULL OR :query = '' OR " +
+            " LOWER(u.name) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            " LOWER(COALESCE(u.email, '')) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            " LOWER(COALESCE(u.rollNumber, '')) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            " LOWER(COALESCE(u.userReference, '')) LIKE LOWER(CONCAT('%', :query, '%')))")
+    Page<User> findWithFilters(@org.springframework.data.repository.query.Param("status") String status,
+                               @org.springframework.data.repository.query.Param("role") RoleType role,
+                               @org.springframework.data.repository.query.Param("departmentId") Long departmentId,
+                               @org.springframework.data.repository.query.Param("query") String query,
+                               Pageable pageable);
 }

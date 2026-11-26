@@ -1,0 +1,222 @@
+package com.civnexa.controller;
+
+import com.civnexa.entity.Department;
+import com.civnexa.entity.User;
+import com.civnexa.entity.enums.RoleType;
+import com.civnexa.repository.DepartmentRepository;
+import com.civnexa.repository.UserRepository;
+import com.civnexa.security.jwt.JwtTokenProvider;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.Map;
+
+import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Transactional
+public class AdminUserControllerTests {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private DepartmentRepository departmentRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private JwtTokenProvider jwtTokenProvider;
+
+    private Department cseDept;
+    private Department meDept;
+    private User superAdmin;
+    private User pendingStudent;
+    private User activeStudent;
+    private User facultyUser;
+    private String adminToken;
+    private String studentToken;
+
+    @BeforeEach
+    void setUp() {
+        cseDept = new Department("CSE_AUC", "Computer Science & Engineering", "Dr. Alan Turing", "cse@civnexa.edu", "CSE");
+        cseDept.setStatus("ACTIVE");
+        cseDept = departmentRepository.saveAndFlush(cseDept);
+
+        meDept = new Department("ME_AUC", "Mechanical Engineering", "Dr. Nikola Tesla", "me@civnexa.edu", "ME");
+        meDept.setStatus("ACTIVE");
+        meDept = departmentRepository.saveAndFlush(meDept);
+
+        superAdmin = new User();
+        superAdmin.setUserReference("ADM-AUC-001");
+        superAdmin.setName("Super Administrator");
+        superAdmin.setEmail("superadmin.auc@civnexa.edu");
+        superAdmin.setPasswordHash(passwordEncoder.encode("SecureAdminP@ss2026"));
+        superAdmin.setRole(RoleType.SUPER_ADMIN);
+        superAdmin.setStatus("ACTIVE");
+        superAdmin.setDepartment(cseDept);
+        superAdmin = userRepository.saveAndFlush(superAdmin);
+        adminToken = jwtTokenProvider.generateToken(superAdmin);
+
+        pendingStudent = new User();
+        pendingStudent.setUserReference("STU-AUC-PENDING");
+        pendingStudent.setName("Pending Test Student");
+        pendingStudent.setEmail("pending.student@civnexa.edu");
+        pendingStudent.setPasswordHash(passwordEncoder.encode("StudentP@ss2026"));
+        pendingStudent.setRole(RoleType.STUDENT);
+        pendingStudent.setStatus("PENDING_APPROVAL");
+        pendingStudent.setRollNumber("ROLL-PENDING-001");
+        pendingStudent.setDepartment(cseDept);
+        pendingStudent = userRepository.saveAndFlush(pendingStudent);
+
+        activeStudent = new User();
+        activeStudent.setUserReference("STU-AUC-ACTIVE");
+        activeStudent.setName("Active Test Student");
+        activeStudent.setEmail("active.student@civnexa.edu");
+        activeStudent.setPasswordHash(passwordEncoder.encode("StudentP@ss2026"));
+        activeStudent.setRole(RoleType.STUDENT);
+        activeStudent.setStatus("ACTIVE");
+        activeStudent.setRollNumber("ROLL-ACTIVE-002");
+        activeStudent.setDepartment(meDept);
+        activeStudent = userRepository.saveAndFlush(activeStudent);
+        studentToken = jwtTokenProvider.generateToken(activeStudent);
+
+        facultyUser = new User();
+        facultyUser.setUserReference("FAC-AUC-001");
+        facultyUser.setName("Dr. Homi Bhabha");
+        facultyUser.setEmail("homi.bhabha@civnexa.edu");
+        facultyUser.setPasswordHash(passwordEncoder.encode("FacultyP@ss2026"));
+        facultyUser.setRole(RoleType.FACULTY);
+        facultyUser.setStatus("ACTIVE");
+        facultyUser.setDepartment(cseDept);
+        facultyUser = userRepository.saveAndFlush(facultyUser);
+    }
+
+    @Test
+    @DisplayName("Admin can fetch all users with default descending sort by createdAt")
+    void testGetUsersDefault() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", equalTo(true)))
+                .andExpect(jsonPath("$.data.content", not(empty())))
+                .andExpect(jsonPath("$.data.totalElements", greaterThanOrEqualTo(4)));
+    }
+
+    @Test
+    @DisplayName("Filter users by status PENDING_APPROVAL returns newly registered pending students")
+    void testGetUsersFilterStatusPendingApproval() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .param("status", "PENDING_APPROVAL")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", equalTo(true)))
+                .andExpect(jsonPath("$.data.content", hasSize(greaterThanOrEqualTo(1))))
+                .andExpect(jsonPath("$.data.content[*].userReference", hasItem("STU-AUC-PENDING")))
+                .andExpect(jsonPath("$.data.content[*].status", everyItem(equalTo("PENDING_APPROVAL"))));
+    }
+
+    @Test
+    @DisplayName("Filter users by role STUDENT returns both pending and active students")
+    void testGetUsersFilterRoleStudent() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .param("role", "STUDENT")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", equalTo(true)))
+                .andExpect(jsonPath("$.data.content[*].userReference", hasItems("STU-AUC-PENDING", "STU-AUC-ACTIVE")))
+                .andExpect(jsonPath("$.data.content[*].role", everyItem(equalTo("STUDENT"))));
+    }
+
+    @Test
+    @DisplayName("Filter users by department returns only department members")
+    void testGetUsersFilterDepartment() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .param("departmentId", String.valueOf(meDept.getId()))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", equalTo(true)))
+                .andExpect(jsonPath("$.data.content[*].userReference", hasItem("STU-AUC-ACTIVE")))
+                .andExpect(jsonPath("$.data.content[*].userReference", not(hasItem("STU-AUC-PENDING"))));
+    }
+
+    @Test
+    @DisplayName("Search users by query matches name, email, roll number, or user reference")
+    void testGetUsersSearchQuery() throws Exception {
+        // Search by roll number
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .param("search", "ROLL-PENDING-001")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", equalTo(true)))
+                .andExpect(jsonPath("$.data.content", hasSize(1)))
+                .andExpect(jsonPath("$.data.content[0].userReference", equalTo("STU-AUC-PENDING")))
+                .andExpect(jsonPath("$.data.content[0].status", equalTo("PENDING_APPROVAL")));
+
+        // Search by email prefix
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .param("query", "pending.student")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", equalTo(true)))
+                .andExpect(jsonPath("$.data.content", hasSize(1)))
+                .andExpect(jsonPath("$.data.content[0].email", equalTo("pending.student@civnexa.edu")));
+    }
+
+    @Test
+    @DisplayName("Non-administrative role (STUDENT) is forbidden from accessing /admin/users")
+    void testGetUsersForbiddenForStudent() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .header("Authorization", "Bearer " + studentToken)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Unauthenticated request is rejected with 401 Unauthorized")
+    void testGetUsersUnauthorizedWithoutToken() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("Admin approving pending registration transitions status to ACTIVE")
+    void testApprovePendingRegistration() throws Exception {
+        mockMvc.perform(post("/api/v1/admin/registrations/" + pendingStudent.getId() + "/approve")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", equalTo(true)))
+                .andExpect(jsonPath("$.data.status", equalTo("ACTIVE")));
+
+        User updated = userRepository.findById(pendingStudent.getId()).orElseThrow();
+        assertEquals("ACTIVE", updated.getStatus());
+    }
+}

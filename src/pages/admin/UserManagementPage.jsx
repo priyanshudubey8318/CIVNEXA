@@ -18,6 +18,8 @@ import {
   FileSpreadsheet,
   FileText,
   X,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import AnimatedPage from '../../components/common/AnimatedPage';
 import PageHeader from '../../components/common/PageHeader';
@@ -31,6 +33,8 @@ export const UserManagementPage = () => {
   const toast = useToast();
 
   const [users, setUsers] = useState([]);
+  const [isLoadingUsers, setIsLoadingUsers] = useState(false);
+  const [pagination, setPagination] = useState({ page: 0, size: 20, totalElements: 0, totalPages: 1 });
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [departmentFilter, setDepartmentFilter] = useState('ALL');
@@ -56,14 +60,43 @@ export const UserManagementPage = () => {
   const [formDesignation, setFormDesignation] = useState('');
   const [formEmployeeId, setFormEmployeeId] = useState('');
 
-  const loadUsers = () => {
-    const list = adminService.getUsers({
-      search: searchQuery,
-      role: roleFilter,
-      department: departmentFilter,
-      status: statusFilter,
-    });
-    setUsers(list);
+  const loadUsers = async (page = 0) => {
+    setIsLoadingUsers(true);
+    try {
+      const res = await adminService.fetchUsers({
+        search: searchQuery,
+        role: roleFilter,
+        department: departmentFilter,
+        status: statusFilter,
+        page,
+        size: 20,
+        sort: 'createdAt,desc',
+      });
+      setUsers(res.content || []);
+      setPagination({
+        page: res.number ?? page,
+        size: res.size ?? 20,
+        totalElements: res.totalElements ?? (res.content ? res.content.length : 0),
+        totalPages: res.totalPages ?? 1,
+      });
+    } catch (err) {
+      console.warn('Backend fetch failed, using local cache:', err);
+      const list = adminService.getUsers({
+        search: searchQuery,
+        role: roleFilter,
+        department: departmentFilter,
+        status: statusFilter,
+      });
+      setUsers(list);
+      setPagination({
+        page: 0,
+        size: 20,
+        totalElements: list.length,
+        totalPages: Math.max(1, Math.ceil(list.length / 20)),
+      });
+    } finally {
+      setIsLoadingUsers(false);
+    }
   };
 
   const loadPendingRegistrations = async () => {
@@ -79,14 +112,14 @@ export const UserManagementPage = () => {
   };
 
   useEffect(() => {
-    adminService.syncUsersWithBackend().then(() => {
-      loadUsers();
-    });
     loadPendingRegistrations();
   }, []);
 
   useEffect(() => {
-    loadUsers();
+    const timer = setTimeout(() => {
+      loadUsers(0);
+    }, 250);
+    return () => clearTimeout(timer);
   }, [searchQuery, roleFilter, departmentFilter, statusFilter]);
 
   const handleApprove = async (id, name) => {
@@ -94,8 +127,7 @@ export const UserManagementPage = () => {
       await adminService.approveRegistration(id);
       toast.success(`Account for ${name} has been approved and activated.`);
       loadPendingRegistrations();
-      await adminService.syncUsersWithBackend();
-      loadUsers();
+      await loadUsers(pagination.page);
     } catch (err) {
       toast.error(err.message || 'Failed to approve account.');
     }
@@ -108,6 +140,7 @@ export const UserManagementPage = () => {
       await adminService.rejectRegistration(id, reason);
       toast.info(`Registration for ${name} rejected.`);
       loadPendingRegistrations();
+      await loadUsers(pagination.page);
     } catch (err) {
       toast.error(err.message || 'Failed to reject registration.');
     }
@@ -130,7 +163,7 @@ export const UserManagementPage = () => {
       setFormEmail('');
       setFormDesignation('');
       setFormEmployeeId('');
-      loadUsers();
+      loadUsers(0);
     } catch (err) {
       toast.error(err.message || 'Failed to create user.');
     }
@@ -150,7 +183,7 @@ export const UserManagementPage = () => {
       toast.success('User updated successfully.');
       setIsEditModalOpen(false);
       setEditingUser(null);
-      loadUsers();
+      loadUsers(pagination.page);
     } catch (err) {
       toast.error(err.message || 'Failed to update user.');
     }
@@ -160,7 +193,7 @@ export const UserManagementPage = () => {
     try {
       const updated = await adminService.toggleUserStatus(user.id, currentUser);
       toast.success(`User ${user.name} is now ${updated.status}.`);
-      loadUsers();
+      loadUsers(pagination.page);
     } catch (err) {
       toast.error(err.message || 'Status toggle failed.');
     }
@@ -178,11 +211,29 @@ export const UserManagementPage = () => {
       const result = await adminService.importUsersFile(importFile);
       setImportResult(result);
       toast.success(`Import complete: ${result.successfulRows} users imported successfully.`);
-      loadUsers();
+      loadUsers(0);
     } catch (err) {
       toast.error(err.message || 'Bulk import failed. Please verify the file structure.');
     } finally {
       setIsImporting(false);
+    }
+  };
+
+  const renderStatusBadge = (status) => {
+    const s = (status || 'ACTIVE').toUpperCase();
+    switch (s) {
+      case 'ACTIVE':
+        return <span className="badge bg-success-subtle text-success border border-success-subtle" style={{ fontSize: '0.72rem' }}>Active</span>;
+      case 'PENDING_APPROVAL':
+        return <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold" style={{ fontSize: '0.72rem' }}>Pending Approval</span>;
+      case 'PENDING_VERIFICATION':
+        return <span className="badge bg-info-subtle text-info-emphasis border border-info-subtle" style={{ fontSize: '0.72rem' }}>Pending Verification</span>;
+      case 'SUSPENDED':
+        return <span className="badge bg-danger-subtle text-danger border border-danger-subtle" style={{ fontSize: '0.72rem' }}>Suspended</span>;
+      case 'DEACTIVATED':
+      case 'INACTIVE':
+      default:
+        return <span className="badge bg-secondary-subtle text-secondary border border-secondary-subtle" style={{ fontSize: '0.72rem' }}>Inactive</span>;
     }
   };
 
@@ -247,7 +298,7 @@ export const UserManagementPage = () => {
           onClick={() => setActiveTab('directory')}
           className={`btn btn-sm ${activeTab === 'directory' ? 'btn-primary' : 'btn-outline-secondary'}`}
         >
-          Active Directory ({users.length})
+          Active Directory ({pagination.totalElements || users.length})
         </button>
         <button
           type="button"
@@ -344,7 +395,7 @@ export const UserManagementPage = () => {
           {/* Filter and Search Bar */}
       <div className="cx-card p-3 mb-4">
         <div className="row g-2 align-items-center">
-          <div className="col-12 col-md-5">
+          <div className="col-12 col-md-4">
             <div className="input-group input-group-sm">
               <span className="input-group-text bg-light border-end-0">
                 <Search size={14} className="text-secondary" />
@@ -352,7 +403,7 @@ export const UserManagementPage = () => {
               <input
                 type="text"
                 className="form-control border-start-0"
-                placeholder="Search user by name, email, roll number, or employee ID..."
+                placeholder="Search by name, email, roll number, or ID..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -387,7 +438,7 @@ export const UserManagementPage = () => {
             </select>
           </div>
 
-          <div className="col-6 col-md-1">
+          <div className="col-6 col-md-2">
             <select
               className="form-select form-select-sm"
               value={statusFilter}
@@ -395,7 +446,10 @@ export const UserManagementPage = () => {
             >
               <option value="ALL">All Status</option>
               <option value="ACTIVE">Active</option>
-              <option value="DEACTIVATED">Inactive</option>
+              <option value="PENDING_APPROVAL">Pending Approval</option>
+              <option value="PENDING_VERIFICATION">Pending Verification</option>
+              <option value="SUSPENDED">Suspended</option>
+              <option value="DEACTIVATED">Deactivated</option>
             </select>
           </div>
 
@@ -409,7 +463,7 @@ export const UserManagementPage = () => {
                 setStatusFilter('ALL');
               }}
               className="btn btn-sm btn-outline-secondary w-100"
-              title="Reset"
+              title="Reset Filters"
             >
               <RotateCcw size={13} />
             </button>
@@ -421,7 +475,21 @@ export const UserManagementPage = () => {
       <div className="cx-card mb-4">
         <div className="cx-card-header d-flex justify-content-between align-items-center">
           <h2 className="h6 mb-0 fw-bold">Institutional Account Directory</h2>
-          <span className="badge bg-light text-dark border">{users.length} Registered Accounts</span>
+          <div className="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              onClick={() => loadUsers(pagination.page)}
+              className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+              disabled={isLoadingUsers}
+              title="Refresh directory from server"
+            >
+              <RotateCcw size={13} className={isLoadingUsers ? 'animate-spin' : ''} />
+              <span>Refresh</span>
+            </button>
+            <span className="badge bg-light text-dark border">
+              {pagination.totalElements} Registered Accounts
+            </span>
+          </div>
         </div>
 
         <div className="cx-card-body p-0">
@@ -438,81 +506,154 @@ export const UserManagementPage = () => {
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => {
-                  const isActive = (u.status || 'ACTIVE') === 'ACTIVE';
+                {isLoadingUsers && users.length === 0 ? (
+                  <tr>
+                    <td colSpan="6" className="p-4 text-center text-muted">
+                      Loading user accounts from server...
+                    </td>
+                  </tr>
+                ) : users.length === 0 ? (
+                  <tr>
+                    <td colSpan="6" className="p-4 text-center text-muted">
+                      No accounts found matching the specified criteria.
+                    </td>
+                  </tr>
+                ) : (
+                  users.map((u) => {
+                    const isInactive = u.status === 'DEACTIVATED' || u.status === 'INACTIVE' || u.status === 'SUSPENDED';
+                    const isPendingApproval = u.status === 'PENDING_APPROVAL';
 
-                  return (
-                    <tr key={u.id} className={!isActive ? 'opacity-75 bg-light' : ''}>
-                      <td>
-                        <div className="d-flex align-items-center gap-2.5">
-                          <div
-                            className="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold"
-                            style={{
-                              width: '34px',
-                              height: '34px',
-                              backgroundColor: isActive ? 'var(--cx-teal-700)' : '#94A3B8',
-                              fontSize: '0.75rem',
-                              flexShrink: 0,
-                            }}
-                          >
-                            {u.avatar || (u.name ? u.name.substring(0, 2).toUpperCase() : 'U')}
-                          </div>
-                          <div>
-                            <strong className="text-dark small d-block">{u.name || u.email || 'User'}</strong>
-                            <span className="text-muted" style={{ fontSize: '0.7rem' }}>
-                              ID: {u.employeeId || u.rollNo || u.id}
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-                      <td>
-                        <span className="badge bg-secondary-subtle text-secondary" style={{ fontSize: '0.72rem' }}>
-                          {u.role}
-                        </span>
-                        <div className="text-muted" style={{ fontSize: '0.68rem' }}>
-                          {u.designation || u.title || 'Institutional Staff'}
-                        </div>
-                      </td>
-                      <td>
-                        <span className="small text-dark fw-medium">{u.department}</span>
-                      </td>
-                      <td>
-                        <span className="small cx-font-mono text-muted">{u.email}</span>
-                      </td>
-                      <td>
-                        <span className={`badge ${isActive ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}`} style={{ fontSize: '0.7rem' }}>
-                          {isActive ? 'Active' : 'Deactivated'}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="d-flex align-items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(u)}
-                            className="btn btn-sm btn-outline-secondary py-0.5 px-2"
-                            style={{ fontSize: '0.75rem' }}
-                          >
-                            <Edit2 size={11} className="me-1" />
-                            <span>Edit</span>
-                          </button>
+                    let avatarBg = '#94A3B8';
+                    if (u.status === 'ACTIVE') avatarBg = 'var(--cx-teal-700)';
+                    else if (isPendingApproval) avatarBg = '#D97706';
+                    else if (u.status === 'PENDING_VERIFICATION') avatarBg = '#0284C7';
 
-                          <button
-                            type="button"
-                            onClick={() => handleToggleStatus(u)}
-                            className={`btn btn-sm py-0.5 px-2 ${isActive ? 'btn-outline-danger' : 'btn-outline-success'}`}
-                            style={{ fontSize: '0.75rem' }}
-                          >
-                            {isActive ? 'Deactivate' : 'Activate'}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                    return (
+                      <tr key={u.id} className={isInactive ? 'opacity-75 bg-light' : ''}>
+                        <td>
+                          <div className="d-flex align-items-center gap-2.5">
+                            <div
+                              className="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold"
+                              style={{
+                                width: '34px',
+                                height: '34px',
+                                backgroundColor: avatarBg,
+                                fontSize: '0.75rem',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {u.avatar || (u.name ? u.name.substring(0, 2).toUpperCase() : 'U')}
+                            </div>
+                            <div>
+                              <strong className="text-dark small d-block">{u.name || u.email || 'User'}</strong>
+                              <span className="text-muted" style={{ fontSize: '0.7rem' }}>
+                                ID: {u.employeeId || u.rollNo || u.id}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <span className="badge bg-secondary-subtle text-secondary" style={{ fontSize: '0.72rem' }}>
+                            {u.role}
+                          </span>
+                          <div className="text-muted" style={{ fontSize: '0.68rem' }}>
+                            {u.designation || u.title || 'Institutional Staff'}
+                          </div>
+                        </td>
+                        <td>
+                          <span className="small text-dark fw-medium">{u.department}</span>
+                        </td>
+                        <td>
+                          <span className="small cx-font-mono text-muted">{u.email}</span>
+                        </td>
+                        <td>
+                          {renderStatusBadge(u.status)}
+                        </td>
+                        <td>
+                          <div className="d-flex align-items-center gap-1.5">
+                            {isPendingApproval ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleApprove(u.id, u.name)}
+                                  className="btn btn-sm btn-success py-0.5 px-2 d-flex align-items-center gap-1"
+                                  style={{ fontSize: '0.75rem' }}
+                                  title="Approve registration"
+                                >
+                                  <UserCheck size={12} />
+                                  <span>Approve</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleReject(u.id, u.name)}
+                                  className="btn btn-sm btn-outline-danger py-0.5 px-2 d-flex align-items-center gap-1"
+                                  style={{ fontSize: '0.75rem' }}
+                                  title="Reject registration"
+                                >
+                                  <UserX size={12} />
+                                  <span>Reject</span>
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(u)}
+                                  className="btn btn-sm btn-outline-secondary py-0.5 px-2"
+                                  style={{ fontSize: '0.75rem' }}
+                                >
+                                  <Edit2 size={11} className="me-1" />
+                                  <span>Edit</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleStatus(u)}
+                                  className={`btn btn-sm py-0.5 px-2 ${u.status === 'ACTIVE' ? 'btn-outline-danger' : 'btn-outline-success'}`}
+                                  style={{ fontSize: '0.75rem' }}
+                                >
+                                  {u.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
         </div>
+
+        {pagination.totalPages > 1 && (
+          <div className="cx-card-footer d-flex justify-content-between align-items-center py-2 px-3 border-top bg-light">
+            <span className="text-muted small">
+              Page {pagination.page + 1} of {pagination.totalPages} ({pagination.totalElements} records)
+            </span>
+            <div className="d-flex align-items-center gap-1">
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+                disabled={pagination.page <= 0 || isLoadingUsers}
+                onClick={() => loadUsers(pagination.page - 1)}
+              >
+                <ChevronLeft size={13} />
+                <span>Prev</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+                disabled={pagination.page >= pagination.totalPages - 1 || isLoadingUsers}
+                onClick={() => loadUsers(pagination.page + 1)}
+              >
+                <span>Next</span>
+                <ChevronRight size={13} />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
       </>
       )}

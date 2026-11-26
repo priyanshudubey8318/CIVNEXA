@@ -17,6 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import jakarta.validation.Valid;
@@ -24,6 +25,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping({"/admin", "/api/v1/admin", "/users", "/api/v1/users"})
+@Transactional(readOnly = true)
 public class AdminUserController {
 
     private final AuthService authService;
@@ -142,13 +144,21 @@ public class AdminUserController {
     }
 
     /**
-     * Lists institutional users with pagination.
+     * Lists institutional users with dynamic search, status/role/department filtering, and pagination.
      */
     @GetMapping("/users")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD', 'COORDINATOR', 'STAFF')")
     public ResponseEntity<ApiResponse<Page<UserResponse>>> getAllUsers(
-            @PageableDefault(size = 20, sort = "name") Pageable pageable) {
-        Page<UserResponse> page = userRepository.findAll(pageable).map(UserResponse::fromEntity);
+            @RequestParam(value = "search", required = false) String search,
+            @RequestParam(value = "query", required = false) String query,
+            @RequestParam(value = "status", required = false) String status,
+            @RequestParam(value = "role", required = false) com.civnexa.entity.enums.RoleType role,
+            @RequestParam(value = "departmentId", required = false) Long departmentId,
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        String effectiveQuery = search != null && !search.isBlank() ? search.trim() : (query != null && !query.isBlank() ? query.trim() : null);
+        String effectiveStatus = status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status) ? status.trim().toUpperCase() : null;
+        Page<UserResponse> page = userRepository.findWithFilters(effectiveStatus, role, departmentId, effectiveQuery, pageable)
+                .map(UserResponse::fromEntity);
         return ResponseEntity.ok(ApiResponse.ok(page, "Users retrieved successfully"));
     }
 
