@@ -5,6 +5,7 @@ import com.civnexa.dto.ApiResponse;
 import com.civnexa.dto.ImportResultResponse;
 import com.civnexa.dto.UserResponse;
 import com.civnexa.entity.User;
+import com.civnexa.repository.DepartmentRepository;
 import com.civnexa.repository.UserRepository;
 import com.civnexa.security.CivnexaUserPrincipal;
 import com.civnexa.service.AuthService;
@@ -29,13 +30,16 @@ public class AdminUserController {
 
     private final AuthService authService;
     private final UserRepository userRepository;
+    private final DepartmentRepository departmentRepository;
     private final UserImportService userImportService;
 
     public AdminUserController(AuthService authService,
                                UserRepository userRepository,
+                               DepartmentRepository departmentRepository,
                                UserImportService userImportService) {
         this.authService = authService;
         this.userRepository = userRepository;
+        this.departmentRepository = departmentRepository;
         this.userImportService = userImportService;
     }
 
@@ -154,10 +158,24 @@ public class AdminUserController {
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "role", required = false) com.civnexa.entity.enums.RoleType role,
             @RequestParam(value = "departmentId", required = false) Long departmentId,
+            @RequestParam(value = "department", required = false) String department,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         String effectiveQuery = search != null && !search.isBlank() ? search.trim() : (query != null && !query.isBlank() ? query.trim() : null);
         String effectiveStatus = status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status) ? status.trim().toUpperCase() : null;
-        Page<UserResponse> page = userRepository.findWithFilters(effectiveStatus, role, departmentId, effectiveQuery, pageable)
+        Long effectiveDeptId = departmentId;
+        if (effectiveDeptId == null && department != null && !department.isBlank() && !"ALL".equalsIgnoreCase(department)) {
+            try {
+                effectiveDeptId = Long.parseLong(department.trim());
+            } catch (NumberFormatException ignored) {
+                effectiveDeptId = departmentRepository.findByName(department.trim())
+                        .or(() -> departmentRepository.findByCode(department.trim()))
+                        .or(() -> departmentRepository.findByNameIgnoreCase(department.trim()))
+                        .or(() -> departmentRepository.findByCodeIgnoreCase(department.trim()))
+                        .map(com.civnexa.entity.Department::getId)
+                        .orElse(null);
+            }
+        }
+        Page<UserResponse> page = userRepository.findWithFilters(effectiveStatus, role, effectiveDeptId, effectiveQuery, pageable)
                 .map(UserResponse::fromEntity);
         return ResponseEntity.ok(ApiResponse.ok(page, "Users retrieved successfully"));
     }

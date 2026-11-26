@@ -157,7 +157,7 @@ public class DepartmentControllerTests {
     }
 
     @Test
-    @DisplayName("DELETE /departments/{id} allows SUPER_ADMIN to soft-deactivate department")
+    @DisplayName("DELETE /departments/{id} allows SUPER_ADMIN to soft-deactivate department when no users assigned")
     void testDeleteDepartmentAsAdmin() throws Exception {
         mockMvc.perform(delete("/departments/" + activeDept.getId())
                         .header("Authorization", "Bearer " + adminToken))
@@ -167,5 +167,38 @@ public class DepartmentControllerTests {
 
         Department deactivated = departmentRepository.findById(activeDept.getId()).orElseThrow();
         assertEquals("INACTIVE", deactivated.getStatus());
+    }
+
+    @Test
+    @DisplayName("DELETE /departments/{id} returns 400 Bad Request when users are assigned to the department")
+    void testDeleteDepartmentWithAssignedUsersReturnsBadRequest() throws Exception {
+        student.setDepartment(activeDept);
+        userRepository.saveAndFlush(student);
+
+        mockMvc.perform(delete("/departments/" + activeDept.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success", is(false)))
+                .andExpect(jsonPath("$.message", containsString("user(s) are currently assigned to this department")));
+    }
+
+    @Test
+    @DisplayName("POST /departments creates department and immediately appears in GET /departments")
+    void testCreateDepartmentImmediatelyAppearsInGet() throws Exception {
+        String json = "{\"code\":\"CHEM\",\"name\":\"Chemistry\",\"hodName\":\"Dr. Marie Curie\",\"contactEmail\":\"chem@civnexa.edu\",\"description\":\"Chemical Sciences\"}";
+
+        mockMvc.perform(post("/departments")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success", is(true)))
+                .andExpect(jsonPath("$.data.code", is("CHEM")));
+
+        mockMvc.perform(get("/departments"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", is(true)))
+                .andExpect(jsonPath("$.data[*].code", hasItem("CHEM")))
+                .andExpect(jsonPath("$.data[*].name", hasItem("Chemistry")));
     }
 }

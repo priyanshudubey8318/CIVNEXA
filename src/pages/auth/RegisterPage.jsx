@@ -14,15 +14,9 @@ export const RegisterPage = () => {
   const [institutionalId, setInstitutionalId] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [department, setDepartment] = useState('Computer Science & Engineering');
-  const [departmentId, setDepartmentId] = useState(1);
-  const [departmentsList, setDepartmentsList] = useState([
-    { id: 1, name: 'Computer Science & Engineering', code: 'CSE' },
-    { id: 2, name: 'Mechanical Engineering', code: 'ME' },
-    { id: 3, name: 'Electrical & Electronics Engineering', code: 'EEE' },
-    { id: 4, name: 'Civil Engineering', code: 'CE' },
-    { id: 5, name: 'Management Studies', code: 'MBA' },
-  ]);
+  const [department, setDepartment] = useState('');
+  const [departmentId, setDepartmentId] = useState(null);
+  const [departmentsList, setDepartmentsList] = useState([]);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -43,15 +37,25 @@ export const RegisterPage = () => {
 
   useEffect(() => {
     let isMounted = true;
-    authService.getDepartments().then((depts) => {
-      if (isMounted && Array.isArray(depts) && depts.length > 0) {
-        setDepartmentsList(depts);
-        const match = depts.find((d) => d.name === department) || depts[0];
-        setDepartment(match.name);
-        setDepartmentId(match.id);
-      }
-    }).catch(() => {});
-    return () => { isMounted = false; };
+    const fetchDepartments = () => {
+      authService.getDepartments().then((depts) => {
+        if (isMounted && Array.isArray(depts) && depts.length > 0) {
+          setDepartmentsList(depts);
+          setDepartment((prev) => {
+            const match = depts.find((d) => d.name === prev) || depts[0];
+            setDepartmentId(match.id || match.numericId || null);
+            return match.name;
+          });
+        }
+      }).catch(() => {});
+    };
+
+    fetchDepartments();
+    window.addEventListener('civnexa:departments-updated', fetchDepartments);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('civnexa:departments-updated', fetchDepartments);
+    };
   }, []);
 
   const handleDepartmentChange = (e) => {
@@ -59,7 +63,7 @@ export const RegisterPage = () => {
     setDepartment(selectedName);
     const selectedObj = departmentsList.find((d) => d.name === selectedName);
     if (selectedObj) {
-      setDepartmentId(selectedObj.id);
+      setDepartmentId(selectedObj.id || selectedObj.numericId || null);
     }
     setFieldErrors((prev) => ({ ...prev, department: null, departmentId: null }));
   };
@@ -288,14 +292,18 @@ export const RegisterPage = () => {
             value={department}
             onChange={handleDepartmentChange}
             className={`cx-input ${(fieldErrors.department || fieldErrors.departmentId) ? 'is-invalid border-danger' : ''}`}
-            disabled={isLoading}
+            disabled={isLoading || departmentsList.length === 0}
             required
           >
-            {departmentsList.map((d) => (
-              <option key={d.id || d.code} value={d.name}>
-                {d.name} ({d.code})
-              </option>
-            ))}
+            {departmentsList.length === 0 ? (
+              <option value="">Loading departments...</option>
+            ) : (
+              departmentsList.map((d) => (
+                <option key={d.id || d.numericId || d.code} value={d.name}>
+                  {d.name} ({d.code})
+                </option>
+              ))
+            )}
           </select>
           {(fieldErrors.department || fieldErrors.departmentId) && (
             <div className="text-danger small mt-1">{fieldErrors.department || fieldErrors.departmentId}</div>

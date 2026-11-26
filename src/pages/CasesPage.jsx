@@ -10,6 +10,7 @@ import PriorityBadge from '../components/common/PriorityBadge';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import caseService from '../services/caseService';
+import authService from '../services/authService';
 import { CASE_CATEGORIES, CASE_STATUSES } from '../constants/caseConfig';
 import {
   Eye,
@@ -42,6 +43,7 @@ export const CasesPage = () => {
   const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [priorityFilter, setPriorityFilter] = useState('ALL');
   const [departmentFilter, setDepartmentFilter] = useState('ALL');
+  const [departments, setDepartments] = useState([]);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [quickFilter, setQuickFilter] = useState('ALL');
@@ -97,6 +99,26 @@ export const CasesPage = () => {
     pageSize,
     currentUser,
   ]);
+
+  useEffect(() => {
+    const loadDepts = async () => {
+      try {
+        const depts = await authService.getDepartments();
+        if (Array.isArray(depts)) {
+          setDepartments(depts.filter((d) => d.status !== 'INACTIVE'));
+        }
+      } catch (err) {
+        console.error('Failed to load departments in CasesPage', err);
+      }
+    };
+    loadDepts();
+
+    const handleDeptsUpdated = () => {
+      loadDepts();
+    };
+    window.addEventListener('civnexa:departments-updated', handleDeptsUpdated);
+    return () => window.removeEventListener('civnexa:departments-updated', handleDeptsUpdated);
+  }, []);
 
   const handleResetFilters = () => {
     setSearchQuery('');
@@ -347,12 +369,11 @@ export const CasesPage = () => {
                   }}
                 >
                   <option value="ALL">All Departments</option>
-                  <option value="Computer Science & Engineering">CSE</option>
-                  <option value="Mechanical Engineering">Mechanical</option>
-                  <option value="Electronics & Communication">ECE</option>
-                  <option value="Civil Engineering">Civil</option>
-                  <option value="Electrical Engineering">Electrical</option>
-                  <option value="Biotechnology">Biotech</option>
+                  {departments.map((dept) => (
+                    <option key={dept.id} value={dept.name}>
+                      {dept.code ? `${dept.code} - ${dept.name}` : dept.name}
+                    </option>
+                  ))}
                 </select>
               </div>
 

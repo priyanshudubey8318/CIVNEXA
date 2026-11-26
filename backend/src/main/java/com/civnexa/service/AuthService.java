@@ -983,8 +983,8 @@ public class AuthService {
             department = departmentRepository.findById(request.getDepartmentId()).orElse(null);
         } else if (request.getDepartment() != null && !request.getDepartment().trim().isEmpty()) {
             String deptName = request.getDepartment().trim();
-            department = departmentRepository.findByName(deptName)
-                    .or(() -> departmentRepository.findByCode(deptName))
+            department = departmentRepository.findByNameIgnoreCase(deptName)
+                    .or(() -> departmentRepository.findByCodeIgnoreCase(deptName))
                     .orElse(null);
         }
 
@@ -1046,6 +1046,12 @@ public class AuthService {
         }
         if (request.getDepartmentId() != null) {
             Department department = departmentRepository.findById(request.getDepartmentId()).orElse(null);
+            user.setDepartment(department);
+        } else if (request.getDepartment() != null && !request.getDepartment().trim().isEmpty()) {
+            String deptName = request.getDepartment().trim();
+            Department department = departmentRepository.findByNameIgnoreCase(deptName)
+                    .or(() -> departmentRepository.findByCodeIgnoreCase(deptName))
+                    .orElse(null);
             user.setDepartment(department);
         }
         if (request.getRollNumber() != null) {

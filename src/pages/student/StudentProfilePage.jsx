@@ -64,7 +64,7 @@ export const StudentProfilePage = () => {
             rollNo: currentUser?.studentRoll || '22CSE041',
             enrollmentNo: `ENR-2022-${currentUser?.department?.slice(0, 3)?.toUpperCase() || 'CSE'}-0041`,
             email: currentUser?.email || 'student@civnexa.edu',
-            department: currentUser?.department || 'Computer Science & Engineering',
+            department: currentUser?.department || 'General',
             departmentCode: 'CSE',
             course: 'B.Tech Program',
             semester: 'Undergraduate Program',

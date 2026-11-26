@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import authService from '../../services/authService';
 import { Link } from 'react-router-dom';
 import {
   Scale,
@@ -45,6 +46,7 @@ export const AppellateReviewPage = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [departmentFilter, setDepartmentFilter] = useState('ALL');
+  const [departments, setDepartments] = useState([]);
 
   // Modals
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
@@ -274,11 +276,11 @@ export const AppellateReviewPage = () => {
               onChange={(e) => setDepartmentFilter(e.target.value)}
             >
               <option value="ALL">All Departments</option>
-              <option value="Computer Science & Engineering">CSE</option>
-              <option value="Mechanical Engineering">ME</option>
-              <option value="Electronics & Communication">ECE</option>
-              <option value="Civil Engineering">CE</option>
-              <option value="Department of Management Studies">MGMT</option>
+              {departments.map((dept) => (
+                <option key={dept.id} value={dept.name}>
+                  {dept.code ? `${dept.code} - ${dept.name}` : dept.name}
+                </option>
+              ))}
             </select>
           </div>
 

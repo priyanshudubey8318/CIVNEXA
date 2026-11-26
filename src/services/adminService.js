@@ -305,7 +305,11 @@ class AdminService {
         if (search && search.trim()) params.search = search.trim();
         if (role && role !== 'ALL') params.role = role;
         if (status && status !== 'ALL') params.status = status;
-        if (departmentId) params.departmentId = departmentId;
+        if (departmentId) {
+          params.departmentId = departmentId;
+        } else if (department && department !== 'ALL') {
+          params.department = department;
+        }
 
         const resp = await apiClient.get('/admin/users', { params });
         const dataPayload = resp?.data || resp;
@@ -468,7 +472,7 @@ class AdminService {
     return users;
   }
 
-  createUser({ name, email, role, department, designation, employeeId }) {
+  createUser({ name, email, role, department, departmentId, designation, employeeId }) {
     if (!name || !name.trim()) throw new Error('Full name is required.');
     if (!email || !email.trim() || !email.includes('@')) throw new Error('Valid official email is required.');
     if (!role) throw new Error('Role assignment is required.');
@@ -481,12 +485,13 @@ class AdminService {
         name: name.trim(),
         email: email.trim().toLowerCase(),
         role: role,
-        department: department || 'General Administration',
+        department: department || null,
+        departmentId: departmentId ? Number(departmentId) : null,
         password: 'TempPassword@123',
         designation: designation || role,
         rollNumber: role === 'STUDENT' ? (employeeId || `STU-${Date.now().toString().slice(-4)}`) : null,
       }).then((resp) => {
-        const saved = resp?.data || resp;
+        const saved = resp?.data?.data || resp?.data || resp;
         const newUser = {
           id: String(saved?.id || `USR-${Date.now().toString().slice(-4)}`),
           numericId: saved?.id,
@@ -495,6 +500,7 @@ class AdminService {
           email: saved?.email || email.trim().toLowerCase(),
           role: saved?.role || role,
           department: saved?.departmentName || department || 'General Administration',
+          departmentId: saved?.departmentId || (departmentId ? Number(departmentId) : null),
           departmentCode: saved?.departmentCode || 'GEN',
           designation: designation || role,
           employeeId: employeeId || saved?.rollNumber || `EMP-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -545,14 +551,14 @@ class AdminService {
 
   updateUser(userId, updates) {
     const users = this.getUsers();
-    const idx = users.findIndex((u) => u.id === userId);
-    if (idx === -1) throw new Error('User not found.');
+    const idx = users.findIndex((u) => u.id === userId || u.numericId === Number(userId));
+    if (idx === -1 && (!getAuthToken() || isExplicitMockMode())) throw new Error('User not found.');
 
-    const user = users[idx];
+    const user = idx !== -1 ? users[idx] : {};
 
     // Check email uniqueness if email modified
     if (updates.email && updates.email !== user.email) {
-      const dup = users.find((u) => u.id !== userId && u.email.toLowerCase() === updates.email.toLowerCase());
+      const dup = users.find((u) => (u.id !== userId && u.numericId !== Number(userId)) && u.email.toLowerCase() === updates.email.toLowerCase());
       if (dup) throw new Error(`Email "${updates.email}" is already used by another account.`);
     }
 
@@ -560,19 +566,30 @@ class AdminService {
       if (!getAuthToken()) {
         throw new Error('Authentication required to update user details.');
       }
-      const targetId = user.numericId || (!isNaN(Number(user.id)) ? Number(user.id) : null);
+      const targetId = !isNaN(Number(userId)) ? Number(userId) : (user?.numericId || (!isNaN(Number(user?.id)) ? Number(user.id) : null));
       if (targetId) {
         return apiClient.put(`/admin/users/${targetId}`, {
           name: updates.name || user.name,
           email: updates.email || user.email,
           role: updates.role || user.role,
-          department: updates.department || user.department,
+          department: updates.department !== undefined ? updates.department : user.department,
+          departmentId: updates.departmentId !== undefined ? (updates.departmentId ? Number(updates.departmentId) : null) : undefined,
           designation: updates.designation || user.designation,
           status: updates.status || user.status,
-        }).then(() => {
-          users[idx] = { ...user, ...updates };
-          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
-          return users[idx];
+        }).then((resp) => {
+          const saved = resp?.data?.data || resp?.data || resp;
+          if (idx !== -1) {
+            users[idx] = {
+              ...user,
+              ...updates,
+              department: saved?.departmentName || updates.department || user.department,
+              departmentId: saved?.departmentId || updates.departmentId || user.departmentId,
+              departmentCode: saved?.departmentCode || updates.departmentCode || user.departmentCode,
+            };
+            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+            return users[idx];
+          }
+          return saved;
         });
       }
     }
@@ -681,19 +698,19 @@ class AdminService {
   // ==========================================
 
   async syncDepartmentsWithBackend() {
-    if (!getAuthToken()) return this.getDepartments();
     try {
       const resp = await apiClient.get('/departments');
-      const data = resp?.data || resp;
-      if (Array.isArray(data) && data.length > 0) {
+      const raw = resp?.data?.data !== undefined ? resp.data.data : (resp?.data !== undefined ? resp.data : resp);
+      const data = Array.isArray(raw) ? raw : [];
+      if (data.length > 0) {
         const mapped = data.map((d) => ({
           id: d.id ? `DEPT-${d.id}` : `DEPT-${d.code}`,
           numericId: d.id,
           code: d.code,
           name: d.name,
           hodName: d.hodName || 'Pending Appointment',
-          contactEmail: d.contactEmail || `hod.${d.code.toLowerCase()}@civnexa.edu`,
-          status: d.active !== false ? 'ACTIVE' : 'INACTIVE',
+          contactEmail: d.contactEmail || (d.code ? `hod.${d.code.toLowerCase()}@civnexa.edu` : ''),
+          status: d.status || (d.active !== false ? 'ACTIVE' : 'INACTIVE'),
           description: d.description || '',
         }));
         localStorage.setItem(DEPTS_STORAGE_KEY, JSON.stringify(mapped));
@@ -719,7 +736,7 @@ class AdminService {
         (d) =>
           d.name.toLowerCase().includes(q) ||
           d.code.toLowerCase().includes(q) ||
-          d.hodName.toLowerCase().includes(q)
+          (d.hodName && d.hodName.toLowerCase().includes(q))
       );
     }
 
@@ -730,9 +747,44 @@ class AdminService {
     if (!name || !name.trim()) throw new Error('Department name is required.');
     if (!code || !code.trim()) throw new Error('Department code is required.');
 
-    const depts = this.getDepartments();
     const cleanCode = code.trim().toUpperCase();
+    const cleanName = name.trim();
 
+    if (getAuthToken()) {
+      return apiClient.post('/departments', {
+        name: cleanName,
+        code: cleanCode,
+        hodName: hodName ? hodName.trim() : null,
+        contactEmail: contactEmail ? contactEmail.trim() : null,
+        description: description ? description.trim() : null,
+      }).then((resp) => {
+        const saved = resp?.data?.data || resp?.data || resp;
+        const newDept = {
+          id: saved?.id ? `DEPT-${saved.id}` : `DEPT-${cleanCode}`,
+          numericId: saved?.id,
+          code: saved?.code || cleanCode,
+          name: saved?.name || cleanName,
+          hodName: saved?.hodName || hodName || 'Pending Appointment',
+          contactEmail: saved?.contactEmail || contactEmail || `hod.${cleanCode.toLowerCase()}@civnexa.edu`,
+          status: saved?.status || 'ACTIVE',
+          description: saved?.description || description || '',
+        };
+        const depts = this.getDepartments();
+        const existingIdx = depts.findIndex((d) => d.code === cleanCode || (saved?.id && d.numericId === saved.id));
+        if (existingIdx >= 0) {
+          depts[existingIdx] = newDept;
+        } else {
+          depts.push(newDept);
+        }
+        localStorage.setItem(DEPTS_STORAGE_KEY, JSON.stringify(depts));
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('civnexa:departments-updated', { detail: newDept }));
+        }
+        return newDept;
+      });
+    }
+
+    const depts = this.getDepartments();
     if (depts.find((d) => d.code === cleanCode)) {
       throw new Error(`A department with code "${cleanCode}" already exists.`);
     }
@@ -740,32 +792,18 @@ class AdminService {
     const newDept = {
       id: `DEPT-${cleanCode}`,
       code: cleanCode,
-      name: name.trim(),
+      name: cleanName,
       hodName: hodName || 'Pending Appointment',
       contactEmail: contactEmail || `hod.${cleanCode.toLowerCase()}@civnexa.edu`,
       status: 'ACTIVE',
       description: description || '',
     };
 
-    if (getAuthToken()) {
-      apiClient.post('/departments', {
-        name: newDept.name,
-        code: newDept.code,
-        hodName: newDept.hodName,
-        contactEmail: newDept.contactEmail,
-        description: newDept.description,
-      }).then((resp) => {
-        const saved = resp?.data || resp;
-        if (saved?.id) {
-          newDept.numericId = saved.id;
-          newDept.id = `DEPT-${saved.id}`;
-          localStorage.setItem(DEPTS_STORAGE_KEY, JSON.stringify(depts));
-        }
-      }).catch((e) => console.warn('Backend department creation notice', e));
-    }
-
     depts.push(newDept);
     localStorage.setItem(DEPTS_STORAGE_KEY, JSON.stringify(depts));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('civnexa:departments-updated', { detail: newDept }));
+    }
 
     this.recordAuditLog({
       action: 'DEPARTMENT_CREATED',
@@ -780,32 +818,66 @@ class AdminService {
 
   updateDepartment(deptId, updates) {
     const depts = this.getDepartments();
-    const idx = depts.findIndex((d) => d.id === deptId || d.code === deptId);
-    if (idx === -1) throw new Error('Department not found.');
-
-    const dept = depts[idx];
+    const idx = depts.findIndex((d) => d.id === deptId || d.code === deptId || d.numericId === Number(deptId));
+    const dept = idx !== -1 ? depts[idx] : null;
 
     if (getAuthToken()) {
-      const targetId = dept.numericId || (dept.id?.startsWith('DEPT-') && !isNaN(Number(dept.id.replace('DEPT-', ''))) ? dept.id.replace('DEPT-', '') : null);
+      const targetId = dept?.numericId || (!isNaN(Number(deptId)) ? Number(deptId) : (String(deptId).startsWith('DEPT-') && !isNaN(Number(String(deptId).replace('DEPT-', ''))) ? Number(String(deptId).replace('DEPT-', '')) : null));
       if (targetId) {
-        apiClient.put(`/departments/${targetId}`, {
-          name: updates.name || dept.name,
-          code: dept.code,
-          hodName: updates.hodName || dept.hodName,
-          contactEmail: updates.contactEmail || dept.contactEmail,
-          description: updates.description || dept.description,
-        }).catch((e) => console.warn('Backend department update notice', e));
+        return apiClient.put(`/departments/${targetId}`, {
+          name: updates.name || dept?.name,
+          code: updates.code || dept?.code,
+          hodName: updates.hodName !== undefined ? updates.hodName : dept?.hodName,
+          contactEmail: updates.contactEmail !== undefined ? updates.contactEmail : dept?.contactEmail,
+          description: updates.description !== undefined ? updates.description : dept?.description,
+          status: updates.status || dept?.status,
+        }).then((resp) => {
+          const saved = resp?.data?.data || resp?.data || resp;
+          if (dept) {
+            Object.assign(dept, updates, {
+              name: saved?.name || updates.name || dept.name,
+              hodName: saved?.hodName || updates.hodName || dept.hodName,
+              contactEmail: saved?.contactEmail || updates.contactEmail || dept.contactEmail,
+              description: saved?.description !== undefined ? saved.description : dept.description,
+              status: saved?.status || updates.status || dept.status,
+            });
+            localStorage.setItem(DEPTS_STORAGE_KEY, JSON.stringify(depts));
+          }
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('civnexa:departments-updated', { detail: saved || dept }));
+          }
+          return saved || dept;
+        });
       }
     }
 
+    if (!dept) throw new Error('Department not found.');
     depts[idx] = { ...dept, ...updates };
     localStorage.setItem(DEPTS_STORAGE_KEY, JSON.stringify(depts));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('civnexa:departments-updated', { detail: depts[idx] }));
+    }
     return depts[idx];
   }
 
   deleteDepartment(deptId) {
     const depts = this.getDepartments();
-    const dept = depts.find((d) => d.id === deptId || d.code === deptId);
+    const dept = depts.find((d) => d.id === deptId || d.code === deptId || d.numericId === Number(deptId));
+
+    if (getAuthToken()) {
+      const targetId = dept?.numericId || (!isNaN(Number(deptId)) ? Number(deptId) : (String(deptId).startsWith('DEPT-') && !isNaN(Number(String(deptId).replace('DEPT-', ''))) ? Number(String(deptId).replace('DEPT-', '')) : null));
+      if (targetId) {
+        return apiClient.delete(`/departments/${targetId}`).then(() => {
+          const filtered = depts.filter((d) => d.id !== deptId && d.code !== deptId && d.numericId !== Number(deptId));
+          localStorage.setItem(DEPTS_STORAGE_KEY, JSON.stringify(filtered));
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('civnexa:departments-updated', { detail: { id: deptId, deleted: true } }));
+          }
+          return true;
+        });
+      }
+    }
+
     if (!dept) throw new Error('Department not found.');
 
     // Preserving data integrity: Check if cases reference this department
@@ -816,7 +888,6 @@ class AdminService {
     } catch (e) {
       cases = [];
     }
-    // Also check default department codes that are known to have active case records
     const protectedCodes = ['CSE', 'ME', 'ECE', 'CE'];
     const hasLinkedCases =
       protectedCodes.includes(dept.code) ||
@@ -828,16 +899,11 @@ class AdminService {
       );
     }
 
-    if (getAuthToken()) {
-      const targetId = dept.numericId || (dept.id?.startsWith('DEPT-') && !isNaN(Number(dept.id.replace('DEPT-', ''))) ? dept.id.replace('DEPT-', '') : null);
-      if (targetId) {
-        apiClient.delete(`/departments/${targetId}`)
-          .catch((e) => console.warn('Backend department delete notice', e));
-      }
-    }
-
-    const filtered = depts.filter((d) => d.id !== dept.id && d.code !== dept.code);
+    const filtered = depts.filter((d) => d.id !== dept.id && d.code !== dept.code && d.numericId !== Number(deptId));
     localStorage.setItem(DEPTS_STORAGE_KEY, JSON.stringify(filtered));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('civnexa:departments-updated', { detail: { id: deptId, deleted: true } }));
+    }
     return true;
   }
 

@@ -278,16 +278,18 @@ export const authService = {
   getDepartments: async () => {
     try {
       const response = await apiClient.get('/departments');
-      return response.data || response || [];
+      const raw = response?.data?.data !== undefined ? response.data.data : (response?.data !== undefined ? response.data : response);
+      if (Array.isArray(raw)) {
+        return raw;
+      }
+      return [];
     } catch (error) {
-      console.warn('Failed to fetch departments from backend, using default list', error);
-      return [
-        { id: 1, name: 'Computer Science & Engineering', code: 'CSE' },
-        { id: 2, name: 'Mechanical Engineering', code: 'ME' },
-        { id: 3, name: 'Electrical & Electronics Engineering', code: 'EEE' },
-        { id: 4, name: 'Civil Engineering', code: 'CE' },
-        { id: 5, name: 'Management Studies', code: 'MBA' },
-      ];
+      console.warn('Failed to fetch departments from backend', error);
+      try {
+        const stored = JSON.parse(localStorage.getItem('civnexa_departments_store') || '[]');
+        if (Array.isArray(stored) && stored.length > 0) return stored;
+      } catch {}
+      return [];
     }
   },
 

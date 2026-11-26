@@ -219,4 +219,28 @@ public class AdminUserControllerTests {
         User updated = userRepository.findById(pendingStudent.getId()).orElseThrow();
         assertEquals("ACTIVE", updated.getStatus());
     }
+
+    @Test
+    @DisplayName("Admin creates user with departmentId and filters by department string parameter")
+    void testCreateUserWithDepartmentAndFilter() throws Exception {
+        String json = "{\"name\":\"Prof. Ada Lovelace\",\"email\":\"ada.lovelace@civnexa.edu\",\"role\":\"FACULTY\",\"departmentId\":"
+                + meDept.getId() + ",\"password\":\"TempPassword@123\"}";
+
+        mockMvc.perform(post("/api/v1/admin/users")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", equalTo(true)))
+                .andExpect(jsonPath("$.data.email", equalTo("ada.lovelace@civnexa.edu")))
+                .andExpect(jsonPath("$.data.departmentId", equalTo(meDept.getId().intValue())));
+
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .param("department", meDept.getCode())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", equalTo(true)))
+                .andExpect(jsonPath("$.data.content[*].email", hasItem("ada.lovelace@civnexa.edu")));
+    }
 }

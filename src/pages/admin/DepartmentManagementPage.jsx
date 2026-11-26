@@ -63,10 +63,18 @@ export const DepartmentManagementPage = () => {
     loadDepartments();
   }, [searchQuery]);
 
-  const handleCreateDept = (e) => {
+  useEffect(() => {
+    const handleDeptUpdate = () => {
+      loadDepartments();
+    };
+    window.addEventListener('civnexa:departments-updated', handleDeptUpdate);
+    return () => window.removeEventListener('civnexa:departments-updated', handleDeptUpdate);
+  }, []);
+
+  const handleCreateDept = async (e) => {
     e.preventDefault();
     try {
-      adminService.createDepartment({
+      await adminService.createDepartment({
         name: formName,
         code: formCode,
         hodName: formHod,
@@ -80,17 +88,18 @@ export const DepartmentManagementPage = () => {
       setFormHod('');
       setFormEmail('');
       setFormDescription('');
-      loadDepartments();
+      await loadDepartments();
     } catch (err) {
-      toast.error(err.message || 'Failed to create department.');
+      toast.error(err.response?.data?.message || err.message || 'Failed to create department.');
     }
   };
 
-  const handleEditDept = (e) => {
+  const handleEditDept = async (e) => {
     e.preventDefault();
     try {
-      adminService.updateDepartment(editingDept.id, {
+      await adminService.updateDepartment(editingDept.numericId || editingDept.id, {
         name: formName,
+        code: formCode,
         hodName: formHod,
         contactEmail: formEmail,
         description: formDescription,
@@ -98,19 +107,19 @@ export const DepartmentManagementPage = () => {
       toast.success('Department updated successfully.');
       setIsEditModalOpen(false);
       setEditingDept(null);
-      loadDepartments();
+      await loadDepartments();
     } catch (err) {
-      toast.error(err.message || 'Failed to update department.');
+      toast.error(err.response?.data?.message || err.message || 'Failed to update department.');
     }
   };
 
-  const handleDeleteDept = (dept) => {
+  const handleDeleteDept = async (dept) => {
     try {
-      adminService.deleteDepartment(dept.id);
+      await adminService.deleteDepartment(dept.numericId || dept.id);
       toast.success(`Department ${dept.name} removed.`);
-      loadDepartments();
+      await loadDepartments();
     } catch (err) {
-      toast.error(err.message || 'Deletion prohibited.');
+      toast.error(err.response?.data?.message || err.message || 'Deletion prohibited.');
     }
   };
 

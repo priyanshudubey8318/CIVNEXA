@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import authService from '../services/authService';
 import { Link } from 'react-router-dom';
 import {
   BarChart3,
@@ -53,6 +54,7 @@ export const ReportsPage = () => {
   const [reportType, setReportType] = useState('CASE_OVERVIEW');
   const [dateRange, setDateRange] = useState('ALL');
   const [department, setDepartment] = useState('ALL');
+  const [departments, setDepartments] = useState([]);
   const [category, setCategory] = useState('ALL');
   const [status, setStatus] = useState('ALL');
   const [priority, setPriority] = useState('ALL');
@@ -281,11 +283,11 @@ export const ReportsPage = () => {
                   onChange={(e) => setDepartment(e.target.value)}
                 >
                   <option value="ALL">All Departments</option>
-                  <option value="CSE">CSE</option>
-                  <option value="ME">ME</option>
-                  <option value="ECE">ECE</option>
-                  <option value="CE">Civil</option>
-                  <option value="MGMT">Management</option>
+                  {departments.map((dept) => (
+                    <option key={dept.id} value={dept.code || dept.name}>
+                      {dept.code ? `${dept.code} - ${dept.name}` : dept.name}
+                    </option>
+                  ))}
                 </select>
               </div>
 

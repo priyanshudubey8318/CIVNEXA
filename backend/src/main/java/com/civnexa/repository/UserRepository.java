@@ -47,6 +47,13 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @EntityGraph(attributePaths = {"department"})
     List<User> findByDepartment(Department department);
 
+    long countByDepartment(Department department);
+
+    @Query("SELECT COUNT(u) FROM User u WHERE u.department.id = :departmentId")
+    long countByDepartmentId(@Param("departmentId") Long departmentId);
+
+    boolean existsByDepartmentId(Long departmentId);
+
     @EntityGraph(attributePaths = {"department"})
     Page<User> findByRole(RoleType role, Pageable pageable);
 

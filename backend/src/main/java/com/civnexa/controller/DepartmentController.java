@@ -5,6 +5,7 @@ import com.civnexa.dto.DepartmentDTO;
 import com.civnexa.entity.Department;
 import com.civnexa.exception.ApiException;
 import com.civnexa.repository.DepartmentRepository;
+import com.civnexa.repository.UserRepository;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,9 +21,12 @@ import java.util.stream.Collectors;
 public class DepartmentController {
 
     private final DepartmentRepository departmentRepository;
+    private final UserRepository userRepository;
 
-    public DepartmentController(DepartmentRepository departmentRepository) {
+    public DepartmentController(DepartmentRepository departmentRepository,
+                                UserRepository userRepository) {
         this.departmentRepository = departmentRepository;
+        this.userRepository = userRepository;
     }
 
     @GetMapping
@@ -109,6 +113,13 @@ public class DepartmentController {
     public ResponseEntity<ApiResponse<Void>> deleteDepartment(@PathVariable Long id) {
         Department dept = departmentRepository.findById(id)
                 .orElseThrow(() -> new ApiException("Department not found with ID: " + id, HttpStatus.NOT_FOUND));
+
+        long assignedUsers = userRepository.countByDepartmentId(id);
+        if (assignedUsers > 0) {
+            throw new ApiException("Cannot delete department '" + dept.getName() + "': " + assignedUsers
+                    + " user(s) are currently assigned to this department. Please reassign all users before deleting.",
+                    HttpStatus.BAD_REQUEST);
+        }
 
         dept.setStatus("INACTIVE");
         dept.setUpdatedAt(Instant.now());

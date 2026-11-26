@@ -42,6 +42,8 @@ export const UserManagementPage = () => {
   const [activeTab, setActiveTab] = useState('directory'); // 'directory' | 'pending'
   const [pendingUsers, setPendingUsers] = useState([]);
   const [isPendingLoading, setIsPendingLoading] = useState(false);
+  const [departments, setDepartments] = useState([]);
+  const [formDepartmentId, setFormDepartmentId] = useState(null);
 
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -56,7 +58,7 @@ export const UserManagementPage = () => {
   const [formName, setFormName] = useState('');
   const [formEmail, setFormEmail] = useState('');
   const [formRole, setFormRole] = useState('FACULTY');
-  const [formDepartment, setFormDepartment] = useState('Computer Science & Engineering');
+  const [formDepartment, setFormDepartment] = useState('');
   const [formDesignation, setFormDesignation] = useState('');
   const [formEmployeeId, setFormEmployeeId] = useState('');
 
@@ -111,8 +113,27 @@ export const UserManagementPage = () => {
     }
   };
 
+  const loadDepartments = async () => {
+    try {
+      const list = await adminService.syncDepartmentsWithBackend();
+      if (Array.isArray(list) && list.length > 0) {
+        setDepartments(list);
+      }
+    } catch (err) {
+      const fallback = adminService.getDepartments();
+      setDepartments(fallback);
+    }
+  };
+
   useEffect(() => {
     loadPendingRegistrations();
+    loadDepartments();
+
+    const handleDeptUpdate = () => {
+      loadDepartments();
+    };
+    window.addEventListener('civnexa:departments-updated', handleDeptUpdate);
+    return () => window.removeEventListener('civnexa:departments-updated', handleDeptUpdate);
   }, []);
 
   useEffect(() => {
@@ -154,6 +175,7 @@ export const UserManagementPage = () => {
         email: formEmail,
         role: formRole,
         department: formDepartment,
+        departmentId: formDepartmentId,
         designation: formDesignation,
         employeeId: formEmployeeId,
       });
@@ -165,18 +187,19 @@ export const UserManagementPage = () => {
       setFormEmployeeId('');
       loadUsers(0);
     } catch (err) {
-      toast.error(err.message || 'Failed to create user.');
+      toast.error(err.response?.data?.message || err.message || 'Failed to create user.');
     }
   };
 
   const handleEditUser = async (e) => {
     e.preventDefault();
     try {
-      await adminService.updateUser(editingUser.id, {
+      await adminService.updateUser(editingUser.numericId || editingUser.id, {
         name: formName,
         email: formEmail,
         role: formRole,
         department: formDepartment,
+        departmentId: formDepartmentId,
         designation: formDesignation,
         employeeId: formEmployeeId,
       });
@@ -185,7 +208,7 @@ export const UserManagementPage = () => {
       setEditingUser(null);
       loadUsers(pagination.page);
     } catch (err) {
-      toast.error(err.message || 'Failed to update user.');
+      toast.error(err.response?.data?.message || err.message || 'Failed to update user.');
     }
   };
 
@@ -239,12 +262,18 @@ export const UserManagementPage = () => {
 
   const openEditModal = (u) => {
     setEditingUser(u);
-    setFormName(u.name);
-    setFormEmail(u.email);
-    setFormRole(u.role);
-    setFormDepartment(u.department);
+    setFormName(u.name || '');
+    setFormEmail(u.email || '');
+    setFormRole(u.role || 'STUDENT');
+    const matchedDept = departments.find(d => 
+      (u.departmentId && (d.numericId === u.departmentId || d.id === u.departmentId)) ||
+      (d.name && d.name.toLowerCase() === (u.department || '').toLowerCase()) ||
+      (d.code && d.code.toLowerCase() === (u.departmentCode || '').toLowerCase())
+    );
+    setFormDepartment(matchedDept ? matchedDept.name : (u.department || ''));
+    setFormDepartmentId(matchedDept ? (matchedDept.numericId || matchedDept.id) : (u.departmentId || null));
     setFormDesignation(u.designation || '');
-    setFormEmployeeId(u.employeeId || '');
+    setFormEmployeeId(u.employeeId || u.rollNo || '');
     setIsEditModalOpen(true);
   };
 
@@ -278,6 +307,14 @@ export const UserManagementPage = () => {
             onClick={() => {
               setFormName('');
               setFormEmail('');
+              setFormRole('FACULTY');
+              if (departments.length > 0) {
+                setFormDepartment(departments[0].name);
+                setFormDepartmentId(departments[0].numericId || departments[0].id);
+              } else {
+                setFormDepartment('');
+                setFormDepartmentId(null);
+              }
               setFormDesignation('');
               setFormEmployeeId('');
               setIsCreateModalOpen(true);
@@ -430,11 +467,11 @@ export const UserManagementPage = () => {
               onChange={(e) => setDepartmentFilter(e.target.value)}
             >
               <option value="ALL">All Departments</option>
-              <option value="Computer Science & Engineering">CSE</option>
-              <option value="Mechanical Engineering">ME</option>
-              <option value="Electronics & Communication">ECE</option>
-              <option value="Civil Engineering">CE</option>
-              <option value="Department of Management Studies">MGMT</option>
+              {departments.map((d) => (
+                <option key={d.id || d.numericId || d.code} value={d.name}>
+                  {d.name} ({d.code})
+                </option>
+              ))}
             </select>
           </div>
 
@@ -718,18 +755,29 @@ export const UserManagementPage = () => {
                     </div>
 
                     <div className="col-6">
-                      <label className="cx-form-label fw-bold">Academic Department</label>
+                      <label htmlFor="modal-department" className="cx-form-label fw-bold">Academic Department</label>
                       <select
+                        id="modal-department"
                         className="form-select form-select-sm"
                         value={formDepartment}
-                        onChange={(e) => setFormDepartment(e.target.value)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setFormDepartment(val);
+                          const matched = departments.find(d => d.name === val || d.code === val);
+                          if (matched) {
+                            setFormDepartmentId(matched.numericId || matched.id);
+                          }
+                        }}
                       >
-                        <option value="Computer Science & Engineering">CSE</option>
-                        <option value="Mechanical Engineering">ME</option>
-                        <option value="Electronics & Communication">ECE</option>
-                        <option value="Civil Engineering">CE</option>
-                        <option value="Department of Management Studies">MGMT</option>
-                        <option value="Student Affairs & Administration">General Admin</option>
+                        {departments.length === 0 ? (
+                          <option value="">No departments available</option>
+                        ) : (
+                          departments.map((d) => (
+                            <option key={d.id || d.numericId || d.code} value={d.name}>
+                              {d.name} ({d.code})
+                            </option>
+                          ))
+                        )}
                       </select>
                     </div>
                   </div>
