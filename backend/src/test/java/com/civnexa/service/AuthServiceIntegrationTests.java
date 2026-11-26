@@ -118,6 +118,8 @@ public class AuthServiceIntegrationTests {
     @DisplayName("Newly self-registered student with PENDING_VERIFICATION cannot log in (401 generic error)")
     void testPendingVerificationAccountsCannotLogin() {
         RegisterRequest regReq = new RegisterRequest("Pending User", "pending@institution.edu", "PendingPass@2026!");
+        regReq.setDepartmentId(savedDepartment.getId());
+        regReq.setRollNumber("ROLL-PEND-01");
         UserResponse response = authService.registerStudent(regReq);
         assertEquals("PENDING_VERIFICATION", response.getStatus());
 
@@ -195,9 +197,13 @@ public class AuthServiceIntegrationTests {
     @DisplayName("Duplicate email registration is rejected with 409 Conflict")
     void testDuplicateEmailConflict() {
         RegisterRequest req1 = new RegisterRequest("Bob Jones", "bob.jones@institution.edu", "BobPass@2026!");
+        req1.setDepartmentId(savedDepartment.getId());
+        req1.setRollNumber("ROLL-BOB-01");
         authService.registerStudent(req1);
 
         RegisterRequest req2 = new RegisterRequest("Bob Duplicate", "BOB.JONES@INSTITUTION.EDU", "AnotherPass@2026!");
+        req2.setDepartmentId(savedDepartment.getId());
+        req2.setRollNumber("ROLL-BOB-02");
         ApiException ex = assertThrows(ApiException.class, () -> authService.registerStudent(req2));
 
         assertEquals(HttpStatus.CONFLICT, ex.getStatus());
@@ -208,21 +214,24 @@ public class AuthServiceIntegrationTests {
     @DisplayName("Duplicate roll number registration is rejected with 409 Conflict")
     void testDuplicateRollNumberConflict() {
         RegisterRequest req1 = new RegisterRequest("Student One", "stu1@institution.edu", "Password@123!");
+        req1.setDepartmentId(savedDepartment.getId());
         req1.setRollNumber("ROLL-2026-99");
         authService.registerStudent(req1);
 
         RegisterRequest req2 = new RegisterRequest("Student Two", "stu2@institution.edu", "Password@123!");
+        req2.setDepartmentId(savedDepartment.getId());
         req2.setRollNumber("ROLL-2026-99");
 
         ApiException ex = assertThrows(ApiException.class, () -> authService.registerStudent(req2));
         assertEquals(HttpStatus.CONFLICT, ex.getStatus());
-        assertTrue(ex.getMessage().contains("Roll number is already registered"));
+        assertTrue(ex.getMessage().toLowerCase().contains("roll number is already registered"));
     }
 
     @Test
     @DisplayName("Invalid department reference is rejected with 400 Bad Request")
     void testInvalidDepartmentReference() {
         RegisterRequest req = new RegisterRequest("Charlie Brown", "charlie@institution.edu", "Charlie@2026!");
+        req.setRollNumber("ROLL-CHARLIE-01");
         req.setDepartmentId(999999L);
 
         ApiException ex = assertThrows(ApiException.class, () -> authService.registerStudent(req));
@@ -338,6 +347,8 @@ public class AuthServiceIntegrationTests {
     @DisplayName("Response DTOs never expose password hashes or sensitive internal fields")
     void testResponseDtoConfidentiality() {
         RegisterRequest regReq = new RegisterRequest("Helen Keller", "helen.k@institution.edu", "HelenPass@2026!");
+        regReq.setDepartmentId(savedDepartment.getId());
+        regReq.setRollNumber("ROLL-HELEN-01");
         UserResponse response = authService.registerStudent(regReq);
 
         // Confirm toString on requests protect plaintext passwords
@@ -356,8 +367,14 @@ public class AuthServiceIntegrationTests {
     @DisplayName("Unique user references are generated in compliant STU format with collision resilience")
     void testUniqueUserReferenceGeneration() {
         RegisterRequest r1 = new RegisterRequest("User A", "userA@institution.edu", "ValidPass@1!");
+        r1.setDepartmentId(savedDepartment.getId());
+        r1.setRollNumber("ROLL-UA-01");
         RegisterRequest r2 = new RegisterRequest("User B", "userB@institution.edu", "ValidPass@1!");
+        r2.setDepartmentId(savedDepartment.getId());
+        r2.setRollNumber("ROLL-UB-01");
         RegisterRequest r3 = new RegisterRequest("User C", "userC@institution.edu", "ValidPass@1!");
+        r3.setDepartmentId(savedDepartment.getId());
+        r3.setRollNumber("ROLL-UC-01");
 
         UserResponse u1 = authService.registerStudent(r1);
         UserResponse u2 = authService.registerStudent(r2);
@@ -443,6 +460,7 @@ public class AuthServiceIntegrationTests {
         };
 
         RegisterRequest req = new RegisterRequest("New Colliding Student", "new.collide@institution.edu", "ValidPass@2026!");
+        req.setDepartmentId(savedDepartment.getId());
         req.setRollNumber("ROLL-COLLIDE-99");
 
         ApiException ex = assertThrows(ApiException.class, () -> collidingService.registerStudent(req));

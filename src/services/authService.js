@@ -312,15 +312,22 @@ export const authService = {
    * Terminate active session and clear in-memory JWT token
    */
   logout: async () => {
+    try {
+      await apiClient.post('/auth/logout');
+    } catch (e) {
+      // Ignore network errors or unauthenticated errors during logout
+    }
     clearAuthToken();
     try {
       if (typeof window !== 'undefined') {
         window.sessionStorage.removeItem('civnexa_auth_session');
         window.sessionStorage.removeItem('civnexa_current_user');
         window.sessionStorage.removeItem('civnexa_auth_token');
+        window.sessionStorage.removeItem('civnexa_token');
         window.localStorage.removeItem('civnexa_auth_session');
         window.localStorage.removeItem('civnexa_current_user');
         window.localStorage.removeItem('civnexa_auth_token');
+        window.localStorage.removeItem('civnexa_token');
       }
     } catch (e) {
       console.warn('Storage cleanup notice', e);

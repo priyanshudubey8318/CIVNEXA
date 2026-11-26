@@ -47,7 +47,7 @@ public class AdminUserController {
      * Lists users pending institutional approval.
      */
     @GetMapping("/registrations/pending")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'COORDINATOR', 'STAFF')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD', 'COORDINATOR', 'STAFF')")
     public ResponseEntity<ApiResponse<Page<UserResponse>>> getPendingRegistrations(
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         Page<UserResponse> page = authService.getPendingRegistrations(pageable);
@@ -58,7 +58,7 @@ public class AdminUserController {
      * Approves a student registration.
      */
     @PostMapping("/registrations/{id}/approve")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'COORDINATOR')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD', 'COORDINATOR')")
     public ResponseEntity<ApiResponse<UserResponse>> approveRegistration(
             @PathVariable Long id,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
@@ -71,7 +71,7 @@ public class AdminUserController {
      * Rejects an account registration.
      */
     @PostMapping("/registrations/{id}/reject")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'COORDINATOR')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD', 'COORDINATOR')")
     public ResponseEntity<ApiResponse<UserResponse>> rejectRegistration(
             @PathVariable Long id,
             @Valid @RequestBody(required = false) AccountDecisionRequest decision,

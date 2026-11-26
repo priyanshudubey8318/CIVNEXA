@@ -1135,16 +1135,20 @@ public class AuthService {
 
     /**
      * Searches students by query (name, rollNumber, email).
+     * Masks digital ID qrToken to prevent credential leakage in public directory lookup.
      */
     @Transactional(readOnly = true)
     public List<UserResponse> searchStudents(String query) {
-        if (query == null || query.trim().isEmpty()) {
-            return userRepository.findByRole(RoleType.STUDENT).stream()
-                    .map(UserResponse::fromEntity)
-                    .toList();
-        }
-        return userRepository.searchByRoleAndQuery(RoleType.STUDENT, query.trim()).stream()
-                .map(UserResponse::fromEntity)
+        List<User> students = (query == null || query.trim().isEmpty())
+                ? userRepository.findByRole(RoleType.STUDENT)
+                : userRepository.searchByRoleAndQuery(RoleType.STUDENT, query.trim());
+
+        return students.stream()
+                .map(u -> {
+                    UserResponse response = UserResponse.fromEntity(u);
+                    response.setQrToken(null);
+                    return response;
+                })
                 .toList();
     }
 

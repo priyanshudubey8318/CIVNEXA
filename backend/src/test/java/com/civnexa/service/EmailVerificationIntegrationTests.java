@@ -53,9 +53,11 @@ public class EmailVerificationIntegrationTests {
     private AuditService auditService;
 
     private AuthService authService;
+    private com.civnexa.entity.Department savedDepartment;
 
     @BeforeEach
     void setUp() {
+        savedDepartment = departmentRepository.save(new com.civnexa.entity.Department("CSE", "Computer Science & Engineering"));
         authService = new AuthService(
                 userRepository,
                 departmentRepository,
@@ -76,6 +78,7 @@ public class EmailVerificationIntegrationTests {
         req.setEmail("maya.lin@institution.edu");
         req.setPassword("SecurePass2026!");
         req.setRollNumber("ROLL-VERIF-001");
+        req.setDepartmentId(savedDepartment.getId());
 
         UserResponse res = authService.registerStudent(req);
         assertThat(res.getStatus()).isEqualTo(AuthService.STATUS_PENDING_VERIFICATION);
@@ -99,6 +102,7 @@ public class EmailVerificationIntegrationTests {
         req.setEmail("julian.vance@institution.edu");
         req.setPassword("SecurePass2026!");
         req.setRollNumber("ROLL-VERIF-002");
+        req.setDepartmentId(savedDepartment.getId());
 
         authService.registerStudent(req);
 
@@ -131,6 +135,7 @@ public class EmailVerificationIntegrationTests {
         req.setEmail("zara.taylor@institution.edu");
         req.setPassword("SecurePass2026!");
         req.setRollNumber("ROLL-VERIF-003");
+        req.setDepartmentId(savedDepartment.getId());
 
         authService.registerStudent(req);
 
@@ -158,6 +163,7 @@ public class EmailVerificationIntegrationTests {
         req.setEmail("devon.scott@institution.edu");
         req.setPassword("SecurePass2026!");
         req.setRollNumber("ROLL-VERIF-004");
+        req.setDepartmentId(savedDepartment.getId());
 
         authService.registerStudent(req);
 
@@ -181,6 +187,7 @@ public class EmailVerificationIntegrationTests {
         req.setEmail("elena.rostova@institution.edu");
         req.setPassword("SecurePass2026!");
         req.setRollNumber("ROLL-VERIF-005");
+        req.setDepartmentId(savedDepartment.getId());
 
         authService.registerStudent(req);
 
@@ -216,6 +223,7 @@ public class EmailVerificationIntegrationTests {
         req.setEmail("marcus.kane@institution.edu");
         req.setPassword("SecurePass2026!");
         req.setRollNumber("ROLL-VERIF-006");
+        req.setDepartmentId(savedDepartment.getId());
 
         authService.registerStudent(req);
         User user = userRepository.findByEmailIgnoreCase("marcus.kane@institution.edu").orElseThrow();
@@ -239,6 +247,7 @@ public class EmailVerificationIntegrationTests {
         req.setEmail("tara.bell@institution.edu");
         req.setPassword("SecurePass2026!");
         req.setRollNumber("ROLL-VERIF-007");
+        req.setDepartmentId(savedDepartment.getId());
 
         authService.registerStudent(req);
 
@@ -272,6 +281,7 @@ public class EmailVerificationIntegrationTests {
         req.setEmail("leo.chen@institution.edu");
         req.setPassword("SecurePass2026!");
         req.setRollNumber("ROLL-VERIF-008");
+        req.setDepartmentId(savedDepartment.getId());
 
         authService.registerStudent(req);
 
@@ -305,6 +315,7 @@ public class EmailVerificationIntegrationTests {
         req.setEmail("siddharth.rao@institution.edu");
         req.setPassword("SecurePass2026!");
         req.setRollNumber("ROLL-VERIF-009");
+        req.setDepartmentId(savedDepartment.getId());
 
         authService.registerStudent(req);
 
@@ -376,6 +387,7 @@ public class EmailVerificationIntegrationTests {
         req.setEmail("kiran.patel@institution.edu");
         req.setPassword("SecurePass2026!");
         req.setRollNumber("ROLL-VERIF-010");
+        req.setDepartmentId(savedDepartment.getId());
 
         authService.registerStudent(req);
 
@@ -434,6 +446,7 @@ public class EmailVerificationIntegrationTests {
         req.setEmail("nadia.vance@institution.edu");
         req.setPassword("SecurePass2026!");
         req.setRollNumber("ROLL-VERIF-011");
+        req.setDepartmentId(savedDepartment.getId());
 
         UserResponse res = serviceWithFailingMail.registerStudent(req);
 
@@ -467,6 +480,7 @@ public class EmailVerificationIntegrationTests {
         req.setEmail("oscar.wilde@institution.edu");
         req.setPassword("SecurePass2026!");
         req.setRollNumber("ROLL-VERIF-012");
+        req.setDepartmentId(savedDepartment.getId());
 
         serviceWithFailingMail.registerStudent(req);
 
