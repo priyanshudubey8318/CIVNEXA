@@ -5,7 +5,10 @@ import com.civnexa.entity.User;
 import com.civnexa.entity.enums.RoleType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -14,9 +17,20 @@ import java.util.Optional;
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
 
+    @EntityGraph(attributePaths = {"department"})
     Optional<User> findByUserReference(String userReference);
 
+    @EntityGraph(attributePaths = {"department"})
     Optional<User> findByEmailIgnoreCase(String email);
+
+    @Query("SELECT u FROM User u LEFT JOIN FETCH u.department WHERE LOWER(u.email) = LOWER(:email)")
+    Optional<User> findByEmailIgnoreCaseWithDepartment(@Param("email") String email);
+
+    @Query("SELECT u FROM User u LEFT JOIN FETCH u.department WHERE u.userReference = :userReference")
+    Optional<User> findByUserReferenceWithDepartment(@Param("userReference") String userReference);
+
+    @Query("SELECT u FROM User u LEFT JOIN FETCH u.department WHERE u.id = :id")
+    Optional<User> findByIdWithDepartment(@Param("id") Long id);
 
     Optional<User> findByRollNumber(String rollNumber);
 
@@ -24,12 +38,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByQrToken(String qrToken);
 
+    @EntityGraph(attributePaths = {"department"})
     List<User> findByRole(RoleType role);
 
+    @EntityGraph(attributePaths = {"department"})
     List<User> findByRoleAndDepartment(RoleType role, Department department);
 
+    @EntityGraph(attributePaths = {"department"})
     List<User> findByDepartment(Department department);
 
+    @EntityGraph(attributePaths = {"department"})
     Page<User> findByRole(RoleType role, Pageable pageable);
 
     boolean existsByEmailIgnoreCase(String email);
@@ -40,20 +58,24 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByRole(RoleType role);
 
+    @EntityGraph(attributePaths = {"department"})
     List<User> findByStatusIn(List<String> statuses);
 
+    @EntityGraph(attributePaths = {"department"})
     Page<User> findByStatus(String status, Pageable pageable);
 
+    @EntityGraph(attributePaths = {"department"})
     Page<User> findByStatusIn(List<String> statuses, Pageable pageable);
 
-    @org.springframework.data.jpa.repository.Query("SELECT u FROM User u WHERE u.role = :role AND (" +
+    @Query("SELECT u FROM User u LEFT JOIN FETCH u.department WHERE u.role = :role AND (" +
             "LOWER(u.name) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
             "LOWER(COALESCE(u.rollNumber, '')) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
             "LOWER(u.email) LIKE LOWER(CONCAT('%', :query, '%')))")
-    List<User> searchByRoleAndQuery(@org.springframework.data.repository.query.Param("role") RoleType role,
-                                   @org.springframework.data.repository.query.Param("query") String query);
+    List<User> searchByRoleAndQuery(@Param("role") RoleType role,
+                                   @Param("query") String query);
 
-    @org.springframework.data.jpa.repository.Query("SELECT u FROM User u WHERE " +
+    @EntityGraph(attributePaths = {"department"})
+    @Query("SELECT u FROM User u WHERE " +
             "(:status IS NULL OR u.status = :status) AND " +
             "(:role IS NULL OR u.role = :role) AND " +
             "(:departmentId IS NULL OR (u.department IS NOT NULL AND u.department.id = :departmentId)) AND " +
@@ -62,9 +84,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
             " LOWER(COALESCE(u.email, '')) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
             " LOWER(COALESCE(u.rollNumber, '')) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
             " LOWER(COALESCE(u.userReference, '')) LIKE LOWER(CONCAT('%', :query, '%')))")
-    Page<User> findWithFilters(@org.springframework.data.repository.query.Param("status") String status,
-                               @org.springframework.data.repository.query.Param("role") RoleType role,
-                               @org.springframework.data.repository.query.Param("departmentId") Long departmentId,
-                               @org.springframework.data.repository.query.Param("query") String query,
+    Page<User> findWithFilters(@Param("status") String status,
+                               @Param("role") RoleType role,
+                               @Param("departmentId") Long departmentId,
+                               @Param("query") String query,
                                Pageable pageable);
 }

@@ -25,7 +25,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping({"/admin", "/api/v1/admin", "/users", "/api/v1/users"})
-@Transactional(readOnly = true)
 public class AdminUserController {
 
     private final AuthService authService;
@@ -148,6 +147,7 @@ public class AdminUserController {
      */
     @GetMapping("/users")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD', 'COORDINATOR', 'STAFF')")
+    @Transactional(readOnly = true)
     public ResponseEntity<ApiResponse<Page<UserResponse>>> getAllUsers(
             @RequestParam(value = "search", required = false) String search,
             @RequestParam(value = "query", required = false) String query,

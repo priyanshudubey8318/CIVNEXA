@@ -1,6 +1,7 @@
 package com.civnexa.service;
 
 import com.civnexa.dto.AccountDecisionRequest;
+import com.civnexa.dto.AuthResponse;
 import com.civnexa.dto.ChangePasswordRequest;
 import com.civnexa.dto.EmailDeliveryResult;
 import com.civnexa.dto.ForgotPasswordRequest;
@@ -19,6 +20,7 @@ import com.civnexa.repository.DepartmentRepository;
 import com.civnexa.repository.EmailVerificationRepository;
 import com.civnexa.repository.UserRepository;
 import com.civnexa.security.PasswordValidator;
+import com.civnexa.security.jwt.JwtTokenProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,6 +70,7 @@ public class AuthService {
     private final EmailVerificationRepository emailVerificationRepository;
     private final EmailService emailService;
     private final AuditService auditService;
+    private JwtTokenProvider jwtTokenProvider;
 
     // Dynamically generated dummy hash guaranteeing exact work factor parity with the configured PasswordEncoder
     private final String dummyHash;
@@ -84,15 +87,26 @@ public class AuthService {
                        PasswordEncoder passwordEncoder,
                        @Autowired(required = false) EmailVerificationRepository emailVerificationRepository,
                        @Autowired(required = false) EmailService emailService,
-                       @Autowired(required = false) AuditService auditService) {
+                       @Autowired(required = false) AuditService auditService,
+                       @Autowired(required = false) JwtTokenProvider jwtTokenProvider) {
         this.userRepository = userRepository;
         this.departmentRepository = departmentRepository;
         this.passwordEncoder = passwordEncoder;
         this.emailVerificationRepository = emailVerificationRepository;
         this.emailService = emailService;
         this.auditService = auditService;
+        this.jwtTokenProvider = jwtTokenProvider;
         // Generate dummy hash using the configured encoder to match rounds and format identically
         this.dummyHash = passwordEncoder.encode("CivnexaTimingMitigationDummyPassword2026!");
+    }
+
+    public AuthService(UserRepository userRepository,
+                       DepartmentRepository departmentRepository,
+                       PasswordEncoder passwordEncoder,
+                       EmailVerificationRepository emailVerificationRepository,
+                       EmailService emailService,
+                       AuditService auditService) {
+        this(userRepository, departmentRepository, passwordEncoder, emailVerificationRepository, emailService, auditService, null);
     }
 
     /**
@@ -101,7 +115,11 @@ public class AuthService {
     public AuthService(UserRepository userRepository,
                        DepartmentRepository departmentRepository,
                        PasswordEncoder passwordEncoder) {
-        this(userRepository, departmentRepository, passwordEncoder, null, null, null);
+        this(userRepository, departmentRepository, passwordEncoder, null, null, null, null);
+    }
+
+    public void setJwtTokenProvider(JwtTokenProvider jwtTokenProvider) {
+        this.jwtTokenProvider = jwtTokenProvider;
     }
 
     /**
@@ -242,7 +260,8 @@ public class AuthService {
         }
 
         String normalizedEmail = request.getEmail().trim().toLowerCase();
-        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+        User user = userRepository.findByEmailIgnoreCaseWithDepartment(normalizedEmail)
+                .or(() -> userRepository.findByEmailIgnoreCase(normalizedEmail))
                 .orElseThrow(() -> new ApiException("No account found with this email address", HttpStatus.NOT_FOUND));
 
         if (STATUS_PENDING_APPROVAL.equalsIgnoreCase(user.getStatus()) || STATUS_ACTIVE.equalsIgnoreCase(user.getStatus())) {
@@ -327,7 +346,8 @@ public class AuthService {
         }
 
         String normalizedEmail = request.getEmail().trim().toLowerCase();
-        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+        User user = userRepository.findByEmailIgnoreCaseWithDepartment(normalizedEmail)
+                .or(() -> userRepository.findByEmailIgnoreCase(normalizedEmail))
                 .orElseThrow(() -> new ApiException("No account found with this email address", HttpStatus.NOT_FOUND));
 
         if (!STATUS_PENDING_VERIFICATION.equalsIgnoreCase(user.getStatus())) {
@@ -447,7 +467,8 @@ public class AuthService {
      */
     @Transactional
     public UserResponse approveRegistration(Long userId, User actor) {
-        User user = userRepository.findById(userId)
+        User user = userRepository.findByIdWithDepartment(userId)
+                .or(() -> userRepository.findById(userId))
                 .orElseThrow(() -> new ApiException("User not found with ID: " + userId, HttpStatus.NOT_FOUND));
 
         if (STATUS_ACTIVE.equalsIgnoreCase(user.getStatus())) {
@@ -477,7 +498,8 @@ public class AuthService {
      */
     @Transactional
     public UserResponse rejectRegistration(Long userId, AccountDecisionRequest decision, User actor) {
-        User user = userRepository.findById(userId)
+        User user = userRepository.findByIdWithDepartment(userId)
+                .or(() -> userRepository.findById(userId))
                 .orElseThrow(() -> new ApiException("User not found with ID: " + userId, HttpStatus.NOT_FOUND));
 
         String reason = decision != null ? decision.getReason() : "Roster verification could not be confirmed";
@@ -505,7 +527,8 @@ public class AuthService {
      */
     @Transactional
     public UserResponse suspendUser(Long userId, AccountDecisionRequest decision, User actor) {
-        User user = userRepository.findById(userId)
+        User user = userRepository.findByIdWithDepartment(userId)
+                .or(() -> userRepository.findById(userId))
                 .orElseThrow(() -> new ApiException("User not found with ID: " + userId, HttpStatus.NOT_FOUND));
 
         if (user.getRole() == RoleType.SUPER_ADMIN) {
@@ -536,7 +559,8 @@ public class AuthService {
      */
     @Transactional
     public UserResponse activateUser(Long userId, User actor) {
-        User user = userRepository.findById(userId)
+        User user = userRepository.findByIdWithDepartment(userId)
+                .or(() -> userRepository.findById(userId))
                 .orElseThrow(() -> new ApiException("User not found with ID: " + userId, HttpStatus.NOT_FOUND));
 
         user.setStatus(STATUS_ACTIVE);
@@ -595,7 +619,10 @@ public class AuthService {
             throw new ApiException(GENERIC_AUTH_FAILURE_MESSAGE, HttpStatus.UNAUTHORIZED);
         }
 
-        Optional<User> userOpt = userRepository.findByEmailIgnoreCase(normalizedEmail);
+        Optional<User> userOpt = userRepository.findByEmailIgnoreCaseWithDepartment(normalizedEmail);
+        if (userOpt.isEmpty()) {
+            userOpt = userRepository.findByEmailIgnoreCase(normalizedEmail);
+        }
 
         // Timing-discrepancy mitigation when account does not exist
         if (userOpt.isEmpty()) {
@@ -618,6 +645,65 @@ public class AuthService {
 
         log.debug("Credentials successfully verified for userRef={}", user.getUserReference());
         return user;
+    }
+
+    /**
+     * Authenticates active users via email and password, returning an AuthResponse containing
+     * the signed JWT access token, expiration, and user details with department eagerly mapped
+     * within the transactional service boundary.
+     *
+     * @param request Login credentials (email and password)
+     * @return AuthResponse with JWT and UserResponse DTO
+     */
+    @Transactional(readOnly = true)
+    public AuthResponse authenticate(LoginRequest request) {
+        return authenticate(request, this.jwtTokenProvider);
+    }
+
+    /**
+     * Authenticates active users via email and password, returning an AuthResponse containing
+     * the signed JWT access token, expiration, and user details with department eagerly mapped
+     * within the transactional service boundary.
+     *
+     * @param request Login credentials (email and password)
+     * @param tokenProvider Explicit or injected JwtTokenProvider
+     * @return AuthResponse with JWT and UserResponse DTO
+     */
+    @Transactional(readOnly = true)
+    public AuthResponse authenticate(LoginRequest request, JwtTokenProvider tokenProvider) {
+        JwtTokenProvider effectiveProvider = tokenProvider != null ? tokenProvider : this.jwtTokenProvider;
+        if (effectiveProvider == null) {
+            throw new IllegalStateException("JwtTokenProvider is not configured for token issuance");
+        }
+
+        User user = verifyUserCredentials(request);
+        String token = effectiveProvider.generateToken(user);
+        long expiresInMs = effectiveProvider.getExpirationMs();
+
+        UserResponse userResponse = UserResponse.fromEntity(user);
+        return AuthResponse.of(token, expiresInMs, userResponse);
+    }
+
+    /**
+     * Retrieves the profile of the current authenticated user by user reference or email,
+     * ensuring department information is eagerly fetched and mapped inside a transactional boundary.
+     *
+     * @param identifier User reference or email address
+     * @return UserResponse DTO
+     */
+    @Transactional(readOnly = true)
+    public UserResponse getCurrentUserProfile(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            throw new ApiException("Authentication required", HttpStatus.UNAUTHORIZED);
+        }
+        String trimmed = identifier.trim();
+        User user = userRepository.findByUserReferenceWithDepartment(trimmed)
+                .or(() -> userRepository.findByEmailIgnoreCaseWithDepartment(trimmed))
+                .or(() -> userRepository.findByUserReference(trimmed))
+                .or(() -> userRepository.findByEmailIgnoreCase(trimmed))
+                .orElseThrow(() -> new ApiException("User not found", HttpStatus.UNAUTHORIZED));
+
+        return UserResponse.fromEntity(user);
     }
 
     /**
@@ -650,7 +736,8 @@ public class AuthService {
             throw new ApiException("New password and confirmation password do not match", HttpStatus.BAD_REQUEST);
         }
 
-        User user = userRepository.findById(userId)
+        User user = userRepository.findByIdWithDepartment(userId)
+                .or(() -> userRepository.findById(userId))
                 .orElseThrow(() -> new ApiException("User not found", HttpStatus.NOT_FOUND));
 
         // 1. Verify current password
@@ -775,7 +862,8 @@ public class AuthService {
         }
 
         String normalizedEmail = request.getEmail().trim().toLowerCase();
-        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+        User user = userRepository.findByEmailIgnoreCaseWithDepartment(normalizedEmail)
+                .or(() -> userRepository.findByEmailIgnoreCase(normalizedEmail))
                 .orElseThrow(() -> new ApiException("No account found with this email address", HttpStatus.NOT_FOUND));
 
         if (STATUS_SUSPENDED.equalsIgnoreCase(user.getStatus()) || STATUS_INACTIVE.equalsIgnoreCase(user.getStatus())) {
@@ -935,7 +1023,8 @@ public class AuthService {
      */
     @Transactional
     public UserResponse updateUser(Long userId, RegisterRequest request, User actor) {
-        User user = userRepository.findById(userId)
+        User user = userRepository.findByIdWithDepartment(userId)
+                .or(() -> userRepository.findById(userId))
                 .orElseThrow(() -> new ApiException("User not found with ID: " + userId, HttpStatus.NOT_FOUND));
 
         if (request.getName() != null && !request.getName().trim().isEmpty()) {

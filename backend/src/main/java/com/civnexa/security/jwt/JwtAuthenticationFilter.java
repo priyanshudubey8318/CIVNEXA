@@ -62,7 +62,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                     if (StringUtils.hasText(userReference)) {
                         // Authoritative DB verification: token is only valid if user exists and is ACTIVE
-                        Optional<User> userOpt = userRepository.findByUserReference(userReference);
+                        Optional<User> userOpt = userRepository.findByUserReferenceWithDepartment(userReference);
+                        if (userOpt.isEmpty()) {
+                            userOpt = userRepository.findByUserReference(userReference);
+                        }
 
                         if (userOpt.isPresent()) {
                             User user = userOpt.get();

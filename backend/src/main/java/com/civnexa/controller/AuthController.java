@@ -92,19 +92,15 @@ public class AuthController {
         String clientIp = LoginRateLimiter.resolveClientIp(httpRequest);
         loginRateLimiter.checkRateLimit(clientIp);
 
-        User user;
+        AuthResponse authResponse;
         try {
-            user = authService.verifyUserCredentials(request);
+            authResponse = authService.authenticate(request, jwtTokenProvider);
             loginRateLimiter.resetAttempts(clientIp);
         } catch (Exception ex) {
             loginRateLimiter.recordAttempt(clientIp);
             throw ex;
         }
 
-        String token = jwtTokenProvider.generateToken(user);
-        long expiresInMs = jwtTokenProvider.getExpirationMs();
-
-        AuthResponse authResponse = AuthResponse.of(token, expiresInMs, UserResponse.fromEntity(user));
         return ResponseEntity.ok(ApiResponse.ok(authResponse, "Authentication successful"));
     }
 
@@ -173,21 +169,21 @@ public class AuthController {
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<UserResponse>> me(@AuthenticationPrincipal CivnexaUserPrincipal principal,
                                                         Authentication authentication) {
-        User user = null;
+        String identifier = null;
         if (principal != null) {
-            user = principal.getUser();
+            identifier = principal.getUserReference();
         } else if (authentication != null && authentication.getPrincipal() instanceof User u) {
-            user = u;
+            identifier = u.getUserReference();
         } else if (authentication != null && authentication.getName() != null) {
-            user = userRepository.findByUserReference(authentication.getName())
-                    .orElseThrow(() -> new ApiException("User not found", HttpStatus.UNAUTHORIZED));
+            identifier = authentication.getName();
         }
 
-        if (user == null) {
+        if (identifier == null || identifier.isBlank()) {
             throw new ApiException("Authentication required", HttpStatus.UNAUTHORIZED);
         }
 
-        return ResponseEntity.ok(ApiResponse.ok(UserResponse.fromEntity(user), "Current authenticated user profile retrieved successfully"));
+        UserResponse userResponse = authService.getCurrentUserProfile(identifier);
+        return ResponseEntity.ok(ApiResponse.ok(userResponse, "Current authenticated user profile retrieved successfully"));
     }
 
     /**
@@ -204,24 +200,27 @@ public class AuthController {
             @Valid @RequestBody ChangePasswordRequest request,
             @AuthenticationPrincipal CivnexaUserPrincipal principal,
             Authentication authentication) {
-        User user = null;
+        Long userId = null;
         if (principal != null) {
-            user = principal.getUser();
+            userId = principal.getId();
         } else if (authentication != null && authentication.getPrincipal() instanceof User u) {
-            user = u;
+            userId = u.getId();
         } else if (authentication != null && authentication.getName() != null) {
-            user = userRepository.findByUserReference(authentication.getName())
+            User u = userRepository.findByUserReference(authentication.getName())
                     .orElse(null);
-            if (user == null) {
-                user = userRepository.findByEmailIgnoreCase(authentication.getName()).orElse(null);
+            if (u == null) {
+                u = userRepository.findByEmailIgnoreCase(authentication.getName()).orElse(null);
+            }
+            if (u != null) {
+                userId = u.getId();
             }
         }
 
-        if (user == null) {
+        if (userId == null) {
             throw new ApiException("Authentication required to change password", HttpStatus.UNAUTHORIZED);
         }
 
-        UserResponse userResponse = authService.changePassword(user.getId(), request);
+        UserResponse userResponse = authService.changePassword(userId, request);
         return ResponseEntity.ok(ApiResponse.ok(userResponse, "Password changed successfully"));
     }
 

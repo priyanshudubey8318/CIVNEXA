@@ -1,8 +1,10 @@
 package com.civnexa.dto;
 
+import com.civnexa.entity.Department;
 import com.civnexa.entity.User;
 import com.civnexa.entity.enums.RoleType;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import org.hibernate.Hibernate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -48,10 +50,22 @@ public class UserResponse {
         response.setRole(user.getRole());
         response.setStatus(user.getStatus());
 
-        if (user.getDepartment() != null) {
-            response.setDepartmentId(user.getDepartment().getId());
-            response.setDepartmentCode(user.getDepartment().getCode());
-            response.setDepartmentName(user.getDepartment().getName());
+        Department dept = user.getDepartment();
+        if (dept != null) {
+            try {
+                if (Hibernate.isInitialized(dept)) {
+                    response.setDepartmentId(dept.getId());
+                    response.setDepartmentCode(dept.getCode());
+                    response.setDepartmentName(dept.getName());
+                } else {
+                    response.setDepartmentId(dept.getId());
+                }
+            } catch (Exception ex) {
+                try {
+                    response.setDepartmentId(dept.getId());
+                } catch (Exception ignored) {
+                }
+            }
         }
 
         response.setRollNumber(user.getRollNumber());
