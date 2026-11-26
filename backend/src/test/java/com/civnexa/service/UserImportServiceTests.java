@@ -143,4 +143,76 @@ public class UserImportServiceTests {
         assertThat(kavita).isNotNull();
         assertThat(kavita.getRole()).isEqualTo(RoleType.COORDINATOR);
     }
+
+    @Test
+    @DisplayName("Bulk import handles mixed batch with first/last name, dynamic department, duplicates, and invalid rows")
+    void testMixedBatchImportWithDepartmentAndDeduplication() {
+        com.civnexa.entity.Department cseDept = new com.civnexa.entity.Department();
+        cseDept.setCode("CSE_TEST");
+        cseDept.setName("Computer Science Test");
+        cseDept.setStatus("ACTIVE");
+        cseDept = departmentRepository.saveAndFlush(cseDept);
+
+        com.civnexa.entity.Department inactiveDept = new com.civnexa.entity.Department();
+        inactiveDept.setCode("INACT_TEST");
+        inactiveDept.setName("Inactive Department");
+        inactiveDept.setStatus("INACTIVE");
+        inactiveDept = departmentRepository.saveAndFlush(inactiveDept);
+
+        User existingUser = new User();
+        existingUser.setUserReference("STU-EXISTING-01");
+        existingUser.setName("Existing Person");
+        existingUser.setEmail("existing.db@institution.edu");
+        existingUser.setPasswordHash(passwordEncoder.encode("Pass@1234"));
+        existingUser.setRole(RoleType.STUDENT);
+        existingUser.setRollNumber("ROLL-EXIST-999");
+        existingUser.setStatus(AuthService.STATUS_ACTIVE);
+        userRepository.saveAndFlush(existingUser);
+
+        String csvContent = "first_name,last_name,email,institutional_id,department,role\n" +
+                // 1. Valid Student with dynamic department code
+                "Rohan,Verma,rohan.verma@institution.edu,ROLL-NEW-001,CSE_TEST,STUDENT\n" +
+                // 2. Duplicate email in batch
+                "Rohan,Clone,rohan.verma@institution.edu,ROLL-NEW-002,CSE_TEST,STUDENT\n" +
+                // 3. Duplicate email existing in DB
+                "DB,Clone,existing.db@institution.edu,ROLL-NEW-003,CSE_TEST,STUDENT\n" +
+                // 4. Duplicate roll number existing in DB
+                "Dup,Roll,unique.mail@institution.edu,ROLL-EXIST-999,CSE_TEST,STUDENT\n" +
+                // 5. Non-existent department
+                "No,Dept,nodept.mail@institution.edu,ROLL-NEW-005,GHOST_DEPT,STUDENT\n" +
+                // 6. Inactive department
+                "Inact,Dept,inact.mail@institution.edu,ROLL-NEW-006,INACT_TEST,STUDENT\n" +
+                // 7. Valid Faculty with dynamic department by name
+                "Dr. Priya,Sharma,priya.sharma@institution.edu,FAC-NEW-001,Computer Science Test,FACULTY\n";
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "mixed_roster.csv",
+                "text/csv",
+                csvContent.getBytes(StandardCharsets.UTF_8)
+        );
+
+        ImportResultResponse res = userImportService.importUsers(file, null);
+
+        assertThat(res.getTotalRows()).isEqualTo(7);
+        assertThat(res.getSuccessCount()).isEqualTo(2);
+        assertThat(res.getFailureCount()).isEqualTo(5);
+        assertThat(res.getErrors()).hasSize(5);
+
+        // Verify Rohan Verma was persisted and mapped to CSE_TEST department
+        User rohan = userRepository.findByEmailIgnoreCase("rohan.verma@institution.edu").orElse(null);
+        assertThat(rohan).isNotNull();
+        assertThat(rohan.getName()).isEqualTo("Rohan Verma");
+        assertThat(rohan.getDepartment()).isNotNull();
+        assertThat(rohan.getDepartment().getCode()).isEqualTo("CSE_TEST");
+        assertThat(rohan.getRollNumber()).isEqualTo("ROLL-NEW-001");
+
+        // Verify Dr. Priya Sharma was persisted as FACULTY
+        User priya = userRepository.findByEmailIgnoreCase("priya.sharma@institution.edu").orElse(null);
+        assertThat(priya).isNotNull();
+        assertThat(priya.getName()).isEqualTo("Dr. Priya Sharma");
+        assertThat(priya.getRole()).isEqualTo(RoleType.FACULTY);
+        assertThat(priya.getDepartment()).isNotNull();
+        assertThat(priya.getDepartment().getName()).isEqualTo("Computer Science Test");
+    }
 }

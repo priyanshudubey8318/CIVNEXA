@@ -118,4 +118,28 @@ public class ImportResultResponse {
     public void setImportedUsers(List<UserResponse> importedUsers) {
         this.importedUsers = importedUsers;
     }
+
+    public int getSuccessfulRows() {
+        return successCount;
+    }
+
+    public void setSuccessfulRows(int successfulRows) {
+        this.successCount = successfulRows;
+    }
+
+    public int getFailedRows() {
+        return failureCount;
+    }
+
+    public void setFailedRows(int failedRows) {
+        this.failureCount = failedRows;
+    }
+
+    public String getChecksumSha256() {
+        return fileChecksum;
+    }
+
+    public void setChecksumSha256(String checksumSha256) {
+        this.fileChecksum = checksumSha256;
+    }
 }

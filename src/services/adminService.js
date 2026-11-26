@@ -1233,27 +1233,52 @@ class AdminService {
 
   async importUsersFile(file) {
     if (!file) throw new Error('No file provided for import.');
+    if (!getAuthToken() && !isExplicitMockMode()) {
+      throw new Error('Authentication required for bulk user import.');
+    }
     const formData = new FormData();
     formData.append('file', file);
 
     if (getAuthToken()) {
       const response = await apiClient.post('/admin/imports', formData, {
         headers: {
-          'Content-Type': 'multipart/form-data',
+          'Content-Type': undefined,
         },
       });
-      return response.data || response;
+      const data = response?.data || response;
+      const errors = (data.errors || []).map((err) => {
+        if (typeof err === 'string') return err;
+        return `Row ${err.rowNumber || '?'}${err.identifier ? ` (${err.identifier})` : ''}: ${err.reason || err.message || 'Validation error'}`;
+      });
+
+      return {
+        success: true,
+        totalRows: data.totalRows !== undefined ? data.totalRows : ((data.successCount || 0) + (data.failureCount || 0)),
+        successfulRows: data.successfulRows !== undefined ? data.successfulRows : (data.successCount || 0),
+        failedRows: data.failedRows !== undefined ? data.failedRows : (data.failureCount || 0),
+        successCount: data.successCount !== undefined ? data.successCount : (data.successfulRows || 0),
+        failureCount: data.failureCount !== undefined ? data.failureCount : (data.failedRows || 0),
+        checksumSha256: data.checksumSha256 || data.fileChecksum,
+        fileChecksum: data.fileChecksum || data.checksumSha256,
+        fileName: data.fileName || file.name,
+        errors: errors,
+        rawErrors: data.errors || [],
+        importedUsers: data.importedUsers || [],
+      };
     }
 
-    // Local fallback for client tests
-    return {
-      success: true,
-      totalRows: 1,
-      successfulRows: 1,
-      failedRows: 0,
-      checksumSha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-      errors: [],
-    };
+    if (isExplicitMockMode()) {
+      return {
+        success: true,
+        totalRows: 1,
+        successfulRows: 1,
+        failedRows: 0,
+        checksumSha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+        errors: [],
+      };
+    }
+
+    throw new Error('Authentication required for bulk user import.');
   }
 
   async fetchBackendAuditLogs(page = 0, size = 50) {

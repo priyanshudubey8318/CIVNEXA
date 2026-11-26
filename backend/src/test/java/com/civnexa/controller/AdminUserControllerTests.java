@@ -293,4 +293,45 @@ public class AdminUserControllerTests {
                 .andExpect(jsonPath("$.success", equalTo(false)))
                 .andExpect(jsonPath("$.message", containsString("Department not found with ID: 999999")));
     }
+
+    @Test
+    @DisplayName("POST /api/v1/admin/imports with Super Admin imports users and returns 200")
+    void testImportUsersWithAdminRoleReturns200() throws Exception {
+        String csv = "name,email,role,roll_number,department\n" +
+                "Batch Alice,batch.alice@civnexa.edu,STUDENT,ROLL-BATCH-001," + cseDept.getCode() + "\n" +
+                "Batch Bob,batch.bob@civnexa.edu,STUDENT,ROLL-BATCH-002," + meDept.getCode() + "\n";
+
+        org.springframework.mock.web.MockMultipartFile file = new org.springframework.mock.web.MockMultipartFile(
+                "file",
+                "batch_users.csv",
+                "text/csv",
+                csv.getBytes(java.nio.charset.StandardCharsets.UTF_8)
+        );
+
+        mockMvc.perform(multipart("/api/v1/admin/imports")
+                        .file(file)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", equalTo(true)))
+                .andExpect(jsonPath("$.data.totalRows", equalTo(2)))
+                .andExpect(jsonPath("$.data.successCount", equalTo(2)))
+                .andExpect(jsonPath("$.data.failureCount", equalTo(0)));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/admin/imports with Student role returns 403 Forbidden")
+    void testImportUsersWithStudentRoleReturns403() throws Exception {
+        String csv = "name,email,role\nStudent X,student.x@civnexa.edu,STUDENT\n";
+        org.springframework.mock.web.MockMultipartFile file = new org.springframework.mock.web.MockMultipartFile(
+                "file",
+                "unauthorized.csv",
+                "text/csv",
+                csv.getBytes(java.nio.charset.StandardCharsets.UTF_8)
+        );
+
+        mockMvc.perform(multipart("/api/v1/admin/imports")
+                        .file(file)
+                        .header("Authorization", "Bearer " + studentToken))
+                .andExpect(status().isForbidden());
+    }
 }

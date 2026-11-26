@@ -233,10 +233,11 @@ export const UserManagementPage = () => {
     try {
       const result = await adminService.importUsersFile(importFile);
       setImportResult(result);
-      toast.success(`Import complete: ${result.successfulRows} users imported successfully.`);
-      loadUsers(0);
+      const count = result.successfulRows !== undefined ? result.successfulRows : (result.successCount || 0);
+      toast.success(`Import complete: ${count} users imported successfully.`);
+      await loadUsers(0);
     } catch (err) {
-      toast.error(err.message || 'Bulk import failed. Please verify the file structure.');
+      toast.error(err.response?.data?.message || err.message || 'Bulk import failed. Please verify the file structure.');
     } finally {
       setIsImporting(false);
     }
@@ -871,8 +872,9 @@ export const UserManagementPage = () => {
                       </div>
 
                       <div className="mb-3">
-                        <label className="cx-form-label fw-bold">Select Roster File</label>
+                        <label htmlFor="import-roster-file" className="cx-form-label fw-bold">Select Roster File</label>
                         <input
+                          id="import-roster-file"
                           type="file"
                           accept=".xlsx,.xls,.csv,.json"
                           className="form-control"
@@ -911,28 +913,28 @@ export const UserManagementPage = () => {
                         <div className="col-4">
                           <div className="p-3 bg-light rounded-3 text-center border">
                             <div className="text-muted small">Total Rows</div>
-                            <div className="h5 fw-bold mb-0 text-dark">{importResult.totalRows}</div>
+                            <div className="h5 fw-bold mb-0 text-dark">{importResult.totalRows ?? 0}</div>
                           </div>
                         </div>
                         <div className="col-4">
                           <div className="p-3 bg-success bg-opacity-10 rounded-3 text-center border border-success">
                             <div className="text-success small fw-semibold">Imported</div>
-                            <div className="h5 fw-bold mb-0 text-success">{importResult.successfulRows}</div>
+                            <div className="h5 fw-bold mb-0 text-success">{importResult.successfulRows ?? importResult.successCount ?? 0}</div>
                           </div>
                         </div>
                         <div className="col-4">
                           <div className="p-3 bg-danger bg-opacity-10 rounded-3 text-center border border-danger">
                             <div className="text-danger small fw-semibold">Failed</div>
-                            <div className="h5 fw-bold mb-0 text-danger">{importResult.failedRows}</div>
+                            <div className="h5 fw-bold mb-0 text-danger">{importResult.failedRows ?? importResult.failureCount ?? 0}</div>
                           </div>
                         </div>
                       </div>
 
-                      {importResult.checksumSha256 && (
+                      {(importResult.checksumSha256 || importResult.fileChecksum) && (
                         <div className="p-2.5 bg-light rounded-3 border mb-3">
                           <div className="small text-muted mb-1">Audit SHA-256 Checksum:</div>
                           <code className="small text-break" style={{ fontSize: '0.75rem' }}>
-                            {importResult.checksumSha256}
+                            {importResult.checksumSha256 || importResult.fileChecksum}
                           </code>
                         </div>
                       )}
@@ -942,7 +944,11 @@ export const UserManagementPage = () => {
                           <div className="small fw-bold text-danger mb-2">Row Failures ({importResult.errors.length}):</div>
                           <ul className="small text-danger mb-0 ps-3">
                             {importResult.errors.map((err, idx) => (
-                              <li key={idx} className="mb-1">{err}</li>
+                              <li key={idx} className="mb-1">
+                                {typeof err === 'string'
+                                  ? err
+                                  : `Row ${err.rowNumber || '?'}${err.identifier ? ` (${err.identifier})` : ''}: ${err.reason || err.message || 'Validation error'}`}
+                              </li>
                             ))}
                           </ul>
                         </div>
@@ -984,9 +990,14 @@ export const UserManagementPage = () => {
                     <button
                       type="button"
                       className="cx-btn cx-btn-teal btn-sm"
-                      onClick={() => setIsImportModalOpen(false)}
+                      onClick={() => {
+                        setIsImportModalOpen(false);
+                        setImportFile(null);
+                        setImportResult(null);
+                        loadUsers(0);
+                      }}
                     >
-                      Done
+                      Done & View Users
                     </button>
                   )}
                 </div>
