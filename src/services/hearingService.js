@@ -673,7 +673,7 @@ export const hearingService = {
       const targetId = items[index].numericId || hearingId;
       await apiClient.put(`/hearings/${targetId}`, {
         minutesDraft: summary.trim(),
-        status: isDraft ? 'AWAITING_MINUTES' : 'COMPLETED',
+        status: isDraft ? 'IN_PROGRESS' : 'CONCLUDED',
       });
       saveHearings(items);
       currentHearings = items;
@@ -731,7 +731,7 @@ export const hearingService = {
       await apiClient.put(`/hearings/${targetId}`, {
         outcome: outcome,
         remarks: notes.trim(),
-        status: 'COMPLETED',
+        status: 'CONCLUDED',
       });
       saveHearings(items);
       currentHearings = items;
