@@ -29,5 +29,9 @@ public interface AppealRecordRepository extends JpaRepository<AppealRecord, Long
 
     boolean existsByAppealNumber(String appealNumber);
 
+    boolean existsByAppellant(User appellant);
+
+    boolean existsByAssignedReviewer(User assignedReviewer);
+
     long countByStatus(AppealStatus status);
 }

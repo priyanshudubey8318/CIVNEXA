@@ -411,6 +411,10 @@ public class CaseDTO {
         private long closedCases;
         private long pendingVerification;
         private long criticalPriority;
+        private long totalStudents;
+        private long registeredStudents;
+        private long resolvedCases;
+        private long activeCases;
 
         public StatsResponse() {}
         public StatsResponse(long total, long open, long underInv, long closed, long pending, long critical) {
@@ -420,13 +424,29 @@ public class CaseDTO {
             this.closedCases = closed;
             this.pendingVerification = pending;
             this.criticalPriority = critical;
+            this.resolvedCases = closed;
+            this.activeCases = open;
         }
 
         public long getTotalCases() { return totalCases; }
+        public void setTotalCases(long totalCases) { this.totalCases = totalCases; }
         public long getOpenCases() { return openCases; }
+        public void setOpenCases(long openCases) { this.openCases = openCases; }
         public long getUnderInvestigation() { return underInvestigation; }
+        public void setUnderInvestigation(long underInvestigation) { this.underInvestigation = underInvestigation; }
         public long getClosedCases() { return closedCases; }
+        public void setClosedCases(long closedCases) { this.closedCases = closedCases; }
         public long getPendingVerification() { return pendingVerification; }
+        public void setPendingVerification(long pendingVerification) { this.pendingVerification = pendingVerification; }
         public long getCriticalPriority() { return criticalPriority; }
+        public void setCriticalPriority(long criticalPriority) { this.criticalPriority = criticalPriority; }
+        public long getTotalStudents() { return totalStudents; }
+        public void setTotalStudents(long totalStudents) { this.totalStudents = totalStudents; }
+        public long getRegisteredStudents() { return registeredStudents; }
+        public void setRegisteredStudents(long registeredStudents) { this.registeredStudents = registeredStudents; }
+        public long getResolvedCases() { return resolvedCases; }
+        public void setResolvedCases(long resolvedCases) { this.resolvedCases = resolvedCases; }
+        public long getActiveCases() { return activeCases; }
+        public void setActiveCases(long activeCases) { this.activeCases = activeCases; }
     }
 }

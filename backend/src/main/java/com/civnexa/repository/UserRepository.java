@@ -49,6 +49,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     long countByDepartment(Department department);
 
+    long countByRole(RoleType role);
+
+    long countByRoleAndStatus(RoleType role, String status);
+
     @Query("SELECT COUNT(u) FROM User u WHERE u.department.id = :departmentId")
     long countByDepartmentId(@Param("departmentId") Long departmentId);
 

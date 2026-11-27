@@ -27,4 +27,8 @@ public interface EvidenceItemRepository extends JpaRepository<EvidenceItem, Long
     Page<EvidenceItem> findByCaseRecord(CaseRecord caseRecord, Pageable pageable);
 
     boolean existsByEvidenceReference(String evidenceReference);
+
+    boolean existsByUploader(com.civnexa.entity.User uploader);
+
+    boolean existsByReviewedBy(com.civnexa.entity.User reviewedBy);
 }

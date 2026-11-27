@@ -112,6 +112,33 @@ public class EmailService {
         }
     }
 
+    public void sendCredentialsNotification(String toEmail, String name, String role, String temporaryPassword) {
+        if (!mailEnabled || mailSender == null) {
+            log.info("Credentials email dispatch simulated for recipient={}", maskEmail(toEmail));
+            return;
+        }
+
+        try {
+            SimpleMailMessage message = new SimpleMailMessage();
+            message.setFrom(fromEmail);
+            message.setTo(toEmail);
+            message.setSubject("CIVNEXA — Institutional Account Credentials");
+            message.setText("Dear " + name + ",\n\n" +
+                    "An institutional account has been provisioned for you on CIVNEXA with role: " + role + ".\n\n" +
+                    "Your login credentials are:\n" +
+                    "Portal: http://localhost:5174/login\n" +
+                    "Email: " + toEmail + "\n" +
+                    "Temporary Password: " + temporaryPassword + "\n\n" +
+                    "Please sign in and change your password upon initial login.\n\n" +
+                    "— CIVNEXA Administration");
+
+            mailSender.send(message);
+            log.info("Credentials email successfully dispatched to recipient={}", maskEmail(toEmail));
+        } catch (Exception e) {
+            log.warn("Failed to dispatch credentials email to recipient={}: {}", maskEmail(toEmail), e.getMessage());
+        }
+    }
+
     /**
      * Sends a 6-digit OTP to the user for secure password recovery.
      * Note: The OTP is NEVER logged to preserve verification secrecy.

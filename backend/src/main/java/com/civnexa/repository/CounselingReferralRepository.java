@@ -34,5 +34,11 @@ public interface CounselingReferralRepository extends JpaRepository<CounselingRe
 
     boolean existsByReferralNumber(String referralNumber);
 
+    boolean existsByStudent(User student);
+
+    boolean existsByCounselor(User counselor);
+
+    boolean existsByReferredBy(User referredBy);
+
     long countByStatus(ReferralStatus status);
 }

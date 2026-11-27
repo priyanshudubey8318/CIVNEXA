@@ -334,4 +334,64 @@ public class AdminUserControllerTests {
                         .header("Authorization", "Bearer " + studentToken))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    @DisplayName("DELETE /api/v1/admin/users/{id} successfully deletes unlinked user")
+    void testDeleteUserSuccess() throws Exception {
+        User tempUser = new User();
+        tempUser.setUserReference("STU-TEMP-TO-DELETE");
+        tempUser.setName("Temporary Student");
+        tempUser.setEmail("temp.student@civnexa.edu");
+        tempUser.setPasswordHash(passwordEncoder.encode("StudentP@ss2026"));
+        tempUser.setRole(RoleType.STUDENT);
+        tempUser.setStatus("ACTIVE");
+        tempUser.setRollNumber("ROLL-TEMP-DELETE");
+        tempUser.setDepartment(meDept);
+        tempUser = userRepository.saveAndFlush(tempUser);
+
+        mockMvc.perform(delete("/api/v1/admin/users/" + tempUser.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", equalTo(true)))
+                .andExpect(jsonPath("$.message", containsString("User deleted successfully")));
+
+        assertEquals(false, userRepository.findById(tempUser.getId()).isPresent());
+    }
+
+    @Test
+    @DisplayName("DELETE /api/v1/admin/users/{id} on root admin returns 403 Forbidden")
+    void testDeleteRootAdminReturns403() throws Exception {
+        User rootAdmin = new User();
+        rootAdmin.setUserReference("ADM-ROOT-001");
+        rootAdmin.setName("Super Root Administrator");
+        rootAdmin.setEmail("root.admin@civnexa.edu");
+        rootAdmin.setPasswordHash(passwordEncoder.encode("SecureRootP@ss2026"));
+        rootAdmin.setRole(RoleType.SUPER_ADMIN);
+        rootAdmin.setStatus("ACTIVE");
+        rootAdmin = userRepository.saveAndFlush(rootAdmin);
+
+        mockMvc.perform(delete("/api/v1/admin/users/" + rootAdmin.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success", equalTo(false)))
+                .andExpect(jsonPath("$.message", containsString("ADM-ROOT-001")));
+    }
+
+    @Test
+    @DisplayName("DELETE /api/v1/admin/users/{id} by Student role returns 403 Forbidden")
+    void testDeleteUserWithStudentRoleReturns403() throws Exception {
+        mockMvc.perform(delete("/api/v1/admin/users/" + activeStudent.getId())
+                        .header("Authorization", "Bearer " + studentToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("DELETE /api/v1/admin/users/{id} deleting oneself returns 400 Bad Request")
+    void testDeleteSelfReturns400() throws Exception {
+        mockMvc.perform(delete("/api/v1/admin/users/" + superAdmin.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success", equalTo(false)))
+                .andExpect(jsonPath("$.message", containsString("You cannot delete your own active administrator account")));
+    }
 }

@@ -369,13 +369,13 @@ export const OverviewDemoPage = () => {
       key: 'student',
       title: 'Subject Student',
       sortable: false,
-      render: (val) => (
+      render: (val, row) => (
         <div>
           <div className="fw-semibold text-dark" style={{ fontSize: '0.8125rem' }}>
-            {val.name}
+            {val?.name || row?.concernedPerson || 'General / Unspecified'}
           </div>
           <div className="cx-font-mono text-muted" style={{ fontSize: '0.72rem' }}>
-            {val.rollNo}
+            {val?.rollNo || '—'}
           </div>
         </div>
       ),
@@ -905,12 +905,12 @@ export const OverviewDemoPage = () => {
                     Subject Student
                   </div>
                   <div className="fw-bold text-dark mt-1" style={{ fontSize: '0.85rem' }}>
-                    {selectedCase.student.name}
+                    {selectedCase.student?.name || selectedCase.concernedPerson || 'General / Unspecified'}
                   </div>
                   <div className="cx-font-mono text-muted" style={{ fontSize: '0.75rem' }}>
-                    {selectedCase.student.rollNo} • {selectedCase.student.year}
+                    {selectedCase.student?.rollNo || '—'} {selectedCase.student?.year ? `• ${selectedCase.student.year}` : ''}
                   </div>
-                  <div className="small text-muted">{selectedCase.department}</div>
+                  <div className="small text-muted">{selectedCase.department || selectedCase.student?.department || '—'}</div>
                 </div>
               </div>
 
@@ -920,10 +920,10 @@ export const OverviewDemoPage = () => {
                     Reported By
                   </div>
                   <div className="fw-bold text-dark mt-1" style={{ fontSize: '0.85rem' }}>
-                    {selectedCase.reporter.name}
+                    {selectedCase.reporter?.name || (selectedCase.isAnonymous ? 'Anonymous' : 'Institutional Staff')}
                   </div>
-                  <div className="small text-muted">{selectedCase.reporter.designation}</div>
-                  <div className="small text-muted">Role: {selectedCase.reporter.role}</div>
+                  <div className="small text-muted">{selectedCase.reporter?.designation || 'Staff / Reporter'}</div>
+                  <div className="small text-muted">Role: {selectedCase.reporter?.role || 'REPORTER'}</div>
                 </div>
               </div>
             </div>

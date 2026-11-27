@@ -472,7 +472,7 @@ class AdminService {
     return users;
   }
 
-  createUser({ name, email, role, department, departmentId, designation, employeeId }) {
+  createUser({ name, email, role, department, departmentId, designation, employeeId, password }) {
     if (!name || !name.trim()) throw new Error('Full name is required.');
     if (!email || !email.trim() || !email.includes('@')) throw new Error('Valid official email is required.');
     if (!role) throw new Error('Role assignment is required.');
@@ -487,7 +487,7 @@ class AdminService {
         role: role,
         department: department || null,
         departmentId: departmentId ? Number(departmentId) : null,
-        password: 'TempPassword@123',
+        password: (password && password.trim()) ? password.trim() : null,
         designation: designation || role,
         rollNumber: employeeId ? employeeId.trim() : (role === 'STUDENT' ? `STU-${Date.now().toString().slice(-4)}` : null),
         institutionalId: employeeId ? employeeId.trim() : (role === 'STUDENT' ? `STU-${Date.now().toString().slice(-4)}` : null),
@@ -506,6 +506,7 @@ class AdminService {
           designation: designation || role,
           employeeId: employeeId || saved?.rollNumber || `EMP-${Math.floor(1000 + Math.random() * 9000)}`,
           status: saved?.status || 'ACTIVE',
+          temporaryPassword: saved?.temporaryPassword || password || null,
           avatar: (saved?.name || name).split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase(),
         };
         const users = this.getUsers();
@@ -533,6 +534,7 @@ class AdminService {
       designation: designation || role,
       employeeId: employeeId || `EMP-${Math.floor(1000 + Math.random() * 9000)}`,
       status: 'ACTIVE',
+      temporaryPassword: password || 'Civnexa@2026!',
       avatar: name.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase(),
     };
 
@@ -548,6 +550,31 @@ class AdminService {
     });
 
     return newUser;
+  }
+
+  async deleteUser(userId, actor = null) {
+    if (!isExplicitMockMode() && getAuthToken()) {
+      const resp = await apiClient.delete(`/admin/users/${userId}`);
+      // Remove from local cache
+      const users = this.getUsers();
+      const updated = users.filter((u) => u.id !== String(userId) && u.numericId !== Number(userId));
+      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(updated));
+      return resp?.data || resp;
+    }
+
+    const users = this.getUsers();
+    const idx = users.findIndex((u) => u.id === String(userId) || u.numericId === Number(userId));
+    if (idx === -1) throw new Error('User not found.');
+    const removed = users.splice(idx, 1)[0];
+    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+    this.recordAuditLog({
+      action: 'USER_DELETED',
+      entityType: 'USER',
+      entityId: String(userId),
+      actor: actor || { name: 'Super Admin', role: 'SUPER_ADMIN' },
+      description: `User ${removed.name} (${removed.role}) permanently deleted.`,
+    });
+    return { success: true };
   }
 
   updateUser(userId, updates) {

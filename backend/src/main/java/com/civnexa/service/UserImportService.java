@@ -50,6 +50,12 @@ public class UserImportService {
     private final TransactionTemplate transactionTemplate;
     private final ImportJobRepository importJobRepository;
     private final ObjectMapper objectMapper;
+    private EmailService emailService;
+
+    @Autowired(required = false)
+    public void setEmailService(EmailService emailService) {
+        this.emailService = emailService;
+    }
 
     @Autowired
     public UserImportService(UserRepository userRepository,
@@ -295,6 +301,14 @@ public class UserImportService {
                 }
                 result.getImportedUsers().add(UserResponse.fromEntity(saved));
                 result.setSuccessCount(result.getSuccessCount() + 1);
+
+                if (emailService != null) {
+                    try {
+                        emailService.sendCredentialsNotification(saved.getEmail(), saved.getName(), saved.getRole().name(), rawPassword);
+                    } catch (Exception ex) {
+                        log.warn("Failed to dispatch credentials email for imported user {}: {}", saved.getEmail(), ex.getMessage());
+                    }
+                }
             } catch (Exception ex) {
                 String errMsg = ex.getMessage();
                 if (ex.getCause() != null && ex.getCause().getMessage() != null) {

@@ -322,8 +322,14 @@ public class CaseService {
         long closed = caseRepository.countByStatusIn(List.of(CaseStatus.RESOLVED, CaseStatus.CLOSED));
         long pending = caseRepository.countByStatus(CaseStatus.PENDING_VERIFICATION);
         long critical = caseRepository.countByPriority(Priority.CRITICAL);
+        long totalStudents = userRepository.countByRole(RoleType.STUDENT);
 
-        return new CaseDTO.StatsResponse(total, open, underInv, closed, pending, critical);
+        CaseDTO.StatsResponse resp = new CaseDTO.StatsResponse(total, open, underInv, closed, pending, critical);
+        resp.setTotalStudents(totalStudents);
+        resp.setRegisteredStudents(totalStudents);
+        resp.setResolvedCases(closed);
+        resp.setActiveCases(open);
+        return resp;
     }
 
     private CaseDTO.DetailResponse assembleDetail(CaseRecord record, User caller) {

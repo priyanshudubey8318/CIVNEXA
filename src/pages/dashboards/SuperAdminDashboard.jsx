@@ -24,6 +24,7 @@ import ChartCard from '../../components/data-display/ChartCard';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import caseService from '../../services/caseService';
+import adminService from '../../services/adminService';
 
 export const SuperAdminDashboard = ({ onInspectCase = null }) => {
   const { currentUser } = useAuth();
@@ -33,18 +34,39 @@ export const SuperAdminDashboard = ({ onInspectCase = null }) => {
   const [stats, setStats] = useState(null);
   const [cases, setCases] = useState([]);
   const [activities, setActivities] = useState([]);
+  const [totalStudents, setTotalStudents] = useState(0);
   const [activeCategoryFilter, setActiveCategoryFilter] = useState('ALL');
   const [isLoading, setIsLoading] = useState(true);
 
   const loadData = async () => {
     setIsLoading(true);
     try {
+      let usersData = null;
+      if (typeof adminService.fetchUsers === 'function') {
+        try {
+          usersData = await adminService.fetchUsers({ role: 'STUDENT', size: 1 });
+        } catch (e) {
+          // silent fallback
+        }
+      }
+      const localStudents = (typeof adminService.getUsers === 'function')
+        ? adminService.getUsers({ role: 'STUDENT' })
+        : [];
+
       const [statsData, casesData] = await Promise.all([
         caseService.getCaseStats(),
         caseService.getCases({ pageSize: 20 }),
       ]);
       setStats(statsData);
       setCases(casesData.items || []);
+
+      const realStudentCount =
+        (typeof statsData?.totalStudents === 'number' && statsData.totalStudents > 0)
+          ? statsData.totalStudents
+          : (typeof statsData?.registeredStudents === 'number' && statsData.registeredStudents > 0)
+            ? statsData.registeredStudents
+            : (usersData?.totalElements || usersData?.total || localStudents.length || 0);
+      setTotalStudents(realStudentCount);
 
       // Extract system audit activities
       const acts = [];
@@ -81,11 +103,18 @@ export const SuperAdminDashboard = ({ onInspectCase = null }) => {
     );
   }, [cases, activeCategoryFilter]);
 
-  // Unique registered students involved in cases or active roster
+  // Unique registered students from backend statistics or active roster
   const totalStudentsCount = useMemo(() => {
+    if (totalStudents > 0) return totalStudents;
+    if (typeof stats?.totalStudents === 'number' && stats.totalStudents > 0) {
+      return stats.totalStudents;
+    }
+    if (typeof stats?.registeredStudents === 'number' && stats.registeredStudents > 0) {
+      return stats.registeredStudents;
+    }
     const studentRolls = new Set(cases.map((c) => c.student?.rollNo || c.student?.name).filter(Boolean));
     return studentRolls.size;
-  }, [cases]);
+  }, [totalStudents, stats, cases]);
 
   // Chart data
   const categoryChartData = useMemo(() => {

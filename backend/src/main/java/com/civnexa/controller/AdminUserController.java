@@ -114,8 +114,17 @@ public class AdminUserController {
     @PostMapping("/users")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN')")
     public ResponseEntity<ApiResponse<UserResponse>> createUser(
-            @Valid @RequestBody com.civnexa.dto.RegisterRequest request,
+            @RequestBody com.civnexa.dto.RegisterRequest request,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
+        if (request == null) {
+            throw new com.civnexa.exception.ApiException("User creation request body is required", org.springframework.http.HttpStatus.BAD_REQUEST);
+        }
+        if (request.getName() == null || request.getName().isBlank()) {
+            throw new com.civnexa.exception.ApiException("Name is required", org.springframework.http.HttpStatus.BAD_REQUEST);
+        }
+        if (request.getEmail() == null || request.getEmail().isBlank()) {
+            throw new com.civnexa.exception.ApiException("Email is required", org.springframework.http.HttpStatus.BAD_REQUEST);
+        }
         User actor = principal != null ? principal.getUser() : null;
         UserResponse response = authService.createUser(request, actor);
         return ResponseEntity.ok(ApiResponse.ok(response, "User created successfully"));
@@ -133,6 +142,20 @@ public class AdminUserController {
         User actor = principal != null ? principal.getUser() : null;
         UserResponse response = authService.updateUser(id, request, actor);
         return ResponseEntity.ok(ApiResponse.ok(response, "User updated successfully"));
+    }
+
+    /**
+     * Safely deletes a user account permanently (strictly restricted to SUPER_ADMIN).
+     * Enforces protection against root admin deletion, self-deletion, and foreign-key dependencies.
+     */
+    @DeleteMapping({"/users/{id}", "/{id}"})
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> deleteUser(
+            @PathVariable Long id,
+            @AuthenticationPrincipal CivnexaUserPrincipal principal) {
+        User actor = principal != null ? principal.getUser() : null;
+        authService.deleteUser(id, actor);
+        return ResponseEntity.ok(ApiResponse.ok(null, "User deleted successfully"));
     }
 
     /**

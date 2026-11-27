@@ -318,21 +318,51 @@ export const caseService = {
   },
 
   /**
-   * Calculate dynamic statistics strictly from dataset records
+   * Calculate dynamic statistics strictly from dataset records or backend API
    */
   getCaseStats: async () => {
     await new Promise((r) => setTimeout(r, 30));
-    const total = currentCases.length;
-    const active = currentCases.filter((c) => c.status !== 'RESOLVED' && c.status !== 'CLOSED').length;
-    const critical = currentCases.filter((c) => c.priority === 'CRITICAL' && c.status !== 'RESOLVED' && c.status !== 'CLOSED').length;
-    const underReview = currentCases.filter(
-      (c) => c.status === 'UNDER_REVIEW' || c.status === 'PENDING_VERIFICATION' || c.status === 'SUBMITTED'
-    ).length;
-    const pendingVerification = currentCases.filter(
-      (c) => c.verificationStatus === 'PENDING' || c.status === 'PENDING_VERIFICATION'
-    ).length;
-    const resolved = currentCases.filter((c) => c.status === 'RESOLVED' || c.status === 'CLOSED').length;
+
+    let remoteStats = null;
+    if (getAuthToken()) {
+      try {
+        const res = await apiClient.get('/cases/stats');
+        remoteStats = res?.data?.data || res?.data || res;
+      } catch (e) {
+        // graceful offline / error fallback
+      }
+    }
+
+    const total = (remoteStats && typeof remoteStats.totalCases === 'number')
+      ? remoteStats.totalCases
+      : currentCases.length;
+    const active = (remoteStats && typeof remoteStats.activeCases === 'number')
+      ? remoteStats.activeCases
+      : currentCases.filter((c) => c.status !== 'RESOLVED' && c.status !== 'CLOSED').length;
+    const critical = (remoteStats && typeof remoteStats.criticalPriority === 'number')
+      ? remoteStats.criticalPriority
+      : currentCases.filter((c) => c.priority === 'CRITICAL' && c.status !== 'RESOLVED' && c.status !== 'CLOSED').length;
+    const underReview = (remoteStats && typeof remoteStats.underInvestigation === 'number')
+      ? remoteStats.underInvestigation
+      : currentCases.filter(
+          (c) => c.status === 'UNDER_REVIEW' || c.status === 'PENDING_VERIFICATION' || c.status === 'SUBMITTED'
+        ).length;
+    const pendingVerification = (remoteStats && typeof remoteStats.pendingVerification === 'number')
+      ? remoteStats.pendingVerification
+      : currentCases.filter(
+          (c) => c.verificationStatus === 'PENDING' || c.status === 'PENDING_VERIFICATION'
+        ).length;
+    const resolved = (remoteStats && typeof remoteStats.resolvedCases === 'number')
+      ? remoteStats.resolvedCases
+      : currentCases.filter((c) => c.status === 'RESOLVED' || c.status === 'CLOSED').length;
     const confidential = currentCases.filter((c) => c.isConfidential).length;
+
+    const totalStudents = (remoteStats && typeof remoteStats.totalStudents === 'number')
+      ? remoteStats.totalStudents
+      : (new Set(currentCases.map((c) => c.student?.rollNo || c.student?.name).filter(Boolean))).size;
+    const registeredStudents = (remoteStats && typeof remoteStats.registeredStudents === 'number')
+      ? remoteStats.registeredStudents
+      : totalStudents;
 
     // Distribution by category
     const categoryDistribution = currentCases.reduce((acc, c) => {
@@ -355,6 +385,8 @@ export const caseService = {
       pendingVerification,
       resolved,
       confidential,
+      totalStudents,
+      registeredStudents,
       categoryDistribution,
       statusDistribution,
     };

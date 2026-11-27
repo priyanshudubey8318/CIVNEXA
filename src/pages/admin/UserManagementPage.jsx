@@ -20,6 +20,8 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  Trash2,
+  Copy,
 } from 'lucide-react';
 import AnimatedPage from '../../components/common/AnimatedPage';
 import PageHeader from '../../components/common/PageHeader';
@@ -61,6 +63,14 @@ export const UserManagementPage = () => {
   const [formDepartment, setFormDepartment] = useState('');
   const [formDesignation, setFormDesignation] = useState('');
   const [formEmployeeId, setFormEmployeeId] = useState('');
+  const [formPassword, setFormPassword] = useState('');
+
+  // Delete & Credentials modal states
+  const [userToDelete, setUserToDelete] = useState(null);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [createdCredentials, setCreatedCredentials] = useState(null);
+  const [isCredentialsModalOpen, setIsCredentialsModalOpen] = useState(false);
 
   const loadUsers = async (page = 0) => {
     setIsLoadingUsers(true);
@@ -170,7 +180,7 @@ export const UserManagementPage = () => {
   const handleCreateUser = async (e) => {
     e.preventDefault();
     try {
-      await adminService.createUser({
+      const created = await adminService.createUser({
         name: formName,
         email: formEmail,
         role: formRole,
@@ -178,16 +188,50 @@ export const UserManagementPage = () => {
         departmentId: formDepartmentId,
         designation: formDesignation,
         employeeId: formEmployeeId,
+        password: formPassword,
       });
       toast.success(`User ${formName} created successfully.`);
       setIsCreateModalOpen(false);
       setFormName('');
       setFormEmail('');
+      setFormPassword('');
       setFormDesignation('');
       setFormEmployeeId('');
       loadUsers(0);
+
+      if (created?.temporaryPassword) {
+        setCreatedCredentials({
+          name: created.name || formName,
+          email: created.email || formEmail,
+          role: created.role || formRole,
+          temporaryPassword: created.temporaryPassword,
+        });
+        setIsCredentialsModalOpen(true);
+      }
     } catch (err) {
       toast.error(err.response?.data?.message || err.message || 'Failed to create user.');
+    }
+  };
+
+  const openDeleteModal = (u) => {
+    setUserToDelete(u);
+    setIsDeleteModalOpen(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!userToDelete) return;
+    setIsDeleting(true);
+    try {
+      await adminService.deleteUser(userToDelete.numericId || userToDelete.id, currentUser);
+      toast.success(`User ${userToDelete.name} has been permanently deleted.`);
+      setIsDeleteModalOpen(false);
+      setUserToDelete(null);
+      await loadUsers(pagination.page);
+    } catch (err) {
+      const msg = err.response?.data?.message || err.message || 'Failed to delete user.';
+      toast.error(msg);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -595,7 +639,7 @@ export const UserManagementPage = () => {
                             {u.role}
                           </span>
                           <div className="text-muted" style={{ fontSize: '0.68rem' }}>
-                            {u.designation || u.title || 'Institutional Staff'}
+                            {u.designation || u.title || (u.role === 'STUDENT' ? 'Enrolled Student' : 'Institutional Staff')}
                           </div>
                         </td>
                         <td>
@@ -652,6 +696,23 @@ export const UserManagementPage = () => {
                                 >
                                   {u.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
                                 </button>
+
+                                {currentUser?.role === 'SUPER_ADMIN' &&
+                                  u.userReference !== 'ADM-ROOT-001' &&
+                                  String(u.id) !== String(currentUser?.id) &&
+                                  String(u.numericId) !== String(currentUser?.id) &&
+                                  u.email !== currentUser?.email && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openDeleteModal(u)}
+                                      className="btn btn-sm btn-outline-danger py-0.5 px-2 d-flex align-items-center gap-1"
+                                      style={{ fontSize: '0.75rem' }}
+                                      title="Permanently Delete User"
+                                    >
+                                      <Trash2 size={11} />
+                                      <span>Delete</span>
+                                    </button>
+                                )}
                               </>
                             )}
                           </div>
@@ -805,6 +866,24 @@ export const UserManagementPage = () => {
                       />
                     </div>
                   </div>
+
+                  {isCreateModalOpen && (
+                    <div className="mb-2">
+                      <label className="cx-form-label fw-bold">
+                        Initial Password <span className="text-muted fw-normal font-monospace" style={{ fontSize: '0.72rem' }}>(Optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm font-monospace"
+                        placeholder="Leave blank to auto-generate a secure temporary password"
+                        value={formPassword}
+                        onChange={(e) => setFormPassword(e.target.value)}
+                      />
+                      <div className="form-text text-muted" style={{ fontSize: '0.72rem' }}>
+                        If left blank, a secure temporary password will be auto-generated and dispatched via university email.
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="modal-footer border-top py-2 px-4">
@@ -814,6 +893,7 @@ export const UserManagementPage = () => {
                     onClick={() => {
                       setIsCreateModalOpen(false);
                       setIsEditModalOpen(false);
+                      setFormPassword('');
                     }}
                   >
                     Cancel
@@ -823,6 +903,156 @@ export const UserManagementPage = () => {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete User Confirmation Modal */}
+      {isDeleteModalOpen && userToDelete && (
+        <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.65)' }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content shadow-lg border-0 rounded-3">
+              <div className="modal-header border-bottom py-3 px-4 bg-danger text-white">
+                <h5 className="modal-title fw-bold d-flex align-items-center gap-2 mb-0">
+                  <AlertTriangle size={18} />
+                  <span>Delete User Account</span>
+                </h5>
+                <button
+                  type="button"
+                  className="btn-close btn-close-white"
+                  disabled={isDeleting}
+                  onClick={() => {
+                    setIsDeleteModalOpen(false);
+                    setUserToDelete(null);
+                  }}
+                />
+              </div>
+              <div className="modal-body p-4">
+                <p className="text-dark mb-3">
+                  Are you sure you want to permanently delete the account for:
+                </p>
+                <div className="p-3 bg-light rounded border mb-3">
+                  <div className="fw-bold text-dark">{userToDelete.name}</div>
+                  <div className="text-muted small">{userToDelete.email}</div>
+                  <div className="mt-2 d-flex gap-2">
+                    <span className="badge bg-secondary-subtle text-secondary small">{userToDelete.role}</span>
+                    <span className="badge bg-light text-dark border small">{userToDelete.department || 'No Department'}</span>
+                  </div>
+                </div>
+                <div className="alert alert-warning py-2 px-3 small d-flex gap-2 mb-0">
+                  <Info size={16} className="text-warning flex-shrink-0 mt-0.5" />
+                  <div>
+                    <strong>System Safeguard:</strong> This permanent action removes directory access and verification records. If this user has linked cases, hearings, evidence, or referrals, deletion will be blocked by system integrity rules and you should <strong>Deactivate</strong> the user instead.
+                  </div>
+                </div>
+              </div>
+              <div className="modal-footer border-top py-2 px-4">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={isDeleting}
+                  onClick={() => {
+                    setIsDeleteModalOpen(false);
+                    setUserToDelete(null);
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm d-flex align-items-center gap-1"
+                  disabled={isDeleting}
+                  onClick={handleConfirmDelete}
+                >
+                  <Trash2 size={13} />
+                  <span>{isDeleting ? 'Deleting...' : 'Permanently Delete'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* One-Time Credentials Confirmation Modal */}
+      {isCredentialsModalOpen && createdCredentials && (
+        <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.65)' }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content shadow-lg border-0 rounded-3">
+              <div className="modal-header border-bottom py-3 px-4 bg-teal text-white">
+                <h5 className="modal-title fw-bold d-flex align-items-center gap-2 mb-0">
+                  <CheckCircle2 size={18} />
+                  <span>Account Created Successfully</span>
+                </h5>
+                <button
+                  type="button"
+                  className="btn-close btn-close-white"
+                  onClick={() => setIsCredentialsModalOpen(false)}
+                />
+              </div>
+              <div className="modal-body p-4">
+                <p className="text-dark small mb-3">
+                  The user account has been activated and credentials have been dispatched to their email address. You may also copy these initial credentials directly:
+                </p>
+
+                <div className="p-3 bg-light rounded border mb-3">
+                  <div className="mb-2">
+                    <span className="text-muted small fw-semibold text-uppercase" style={{ fontSize: '0.7rem' }}>Full Name</span>
+                    <div className="fw-bold text-dark">{createdCredentials.name}</div>
+                  </div>
+                  <div className="mb-2">
+                    <span className="text-muted small fw-semibold text-uppercase" style={{ fontSize: '0.7rem' }}>Official University Email</span>
+                    <div className="fw-semibold text-dark font-monospace small">{createdCredentials.email}</div>
+                  </div>
+                  <div className="mb-2">
+                    <span className="text-muted small fw-semibold text-uppercase" style={{ fontSize: '0.7rem' }}>Assigned Role</span>
+                    <div>
+                      <span className="badge bg-secondary-subtle text-secondary">{createdCredentials.role}</span>
+                    </div>
+                  </div>
+                  <div className="mt-3 p-2.5 bg-white rounded border d-flex align-items-center justify-content-between">
+                    <div>
+                      <span className="text-muted small fw-semibold text-uppercase d-block" style={{ fontSize: '0.7rem' }}>Initial Temporary Password</span>
+                      <code className="fw-bold text-teal fs-6">{createdCredentials.temporaryPassword}</code>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-teal d-flex align-items-center gap-1"
+                      onClick={() => {
+                        navigator.clipboard.writeText(createdCredentials.temporaryPassword);
+                        toast.success('Password copied to clipboard!');
+                      }}
+                    >
+                      <Copy size={13} />
+                      <span>Copy</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="d-flex align-items-center gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary btn-sm w-100 d-flex align-items-center justify-content-center gap-1"
+                    onClick={() => {
+                      const fullText = `CIVNEXA Credentials\nName: ${createdCredentials.name}\nEmail: ${createdCredentials.email}\nRole: ${createdCredentials.role}\nPassword: ${createdCredentials.temporaryPassword}\nLogin: http://localhost:5174/login`;
+                      navigator.clipboard.writeText(fullText);
+                      toast.success('All credentials copied to clipboard!');
+                    }}
+                  >
+                    <Copy size={13} />
+                    <span>Copy All Details</span>
+                  </button>
+                </div>
+              </div>
+              <div className="modal-footer border-top py-2 px-4">
+                <button
+                  type="button"
+                  className="btn btn-teal btn-sm px-3"
+                  onClick={() => setIsCredentialsModalOpen(false)}
+                >
+                  Done
+                </button>
+              </div>
             </div>
           </div>
         </div>

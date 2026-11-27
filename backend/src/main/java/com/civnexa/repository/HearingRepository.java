@@ -28,4 +28,8 @@ public interface HearingRepository extends JpaRepository<Hearing, Long> {
     Page<Hearing> findByStatus(HearingStatus status, Pageable pageable);
 
     boolean existsByHearingNumber(String hearingNumber);
+
+    boolean existsByScheduledBy(com.civnexa.entity.User scheduledBy);
+
+    boolean existsByPresidingAuthority(com.civnexa.entity.User presidingAuthority);
 }

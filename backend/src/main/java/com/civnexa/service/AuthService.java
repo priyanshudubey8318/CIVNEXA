@@ -72,6 +72,21 @@ public class AuthService {
     private final AuditService auditService;
     private JwtTokenProvider jwtTokenProvider;
 
+    @Autowired(required = false)
+    private com.civnexa.repository.CaseRecordRepository caseRepository;
+
+    @Autowired(required = false)
+    private com.civnexa.repository.EvidenceItemRepository evidenceRepository;
+
+    @Autowired(required = false)
+    private com.civnexa.repository.HearingRepository hearingRepository;
+
+    @Autowired(required = false)
+    private com.civnexa.repository.CounselingReferralRepository referralRepository;
+
+    @Autowired(required = false)
+    private com.civnexa.repository.AppealRecordRepository appealRepository;
+
     // Dynamically generated dummy hash guaranteeing exact work factor parity with the configured PasswordEncoder
     private final String dummyHash;
 
@@ -120,6 +135,26 @@ public class AuthService {
 
     public void setJwtTokenProvider(JwtTokenProvider jwtTokenProvider) {
         this.jwtTokenProvider = jwtTokenProvider;
+    }
+
+    public void setCaseRepository(com.civnexa.repository.CaseRecordRepository caseRepository) {
+        this.caseRepository = caseRepository;
+    }
+
+    public void setEvidenceRepository(com.civnexa.repository.EvidenceItemRepository evidenceRepository) {
+        this.evidenceRepository = evidenceRepository;
+    }
+
+    public void setHearingRepository(com.civnexa.repository.HearingRepository hearingRepository) {
+        this.hearingRepository = hearingRepository;
+    }
+
+    public void setReferralRepository(com.civnexa.repository.CounselingReferralRepository referralRepository) {
+        this.referralRepository = referralRepository;
+    }
+
+    public void setAppealRepository(com.civnexa.repository.AppealRecordRepository appealRepository) {
+        this.appealRepository = appealRepository;
     }
 
     /**
@@ -983,7 +1018,7 @@ public class AuthService {
         }
         String password = request.getPassword();
         if (password == null || password.trim().isEmpty()) {
-            password = "TempPassword@123";
+            password = "Civnexa@" + (100000 + SECURE_RANDOM.nextInt(900000)) + "!";
         }
         PasswordValidator.validate(password);
 
@@ -1045,12 +1080,86 @@ public class AuthService {
 
         User savedUser = userRepository.saveAndFlush(user);
 
+        if (emailService != null) {
+            emailService.sendCredentialsNotification(savedUser.getEmail(), savedUser.getName(), role.name(), password);
+        }
+
         if (auditService != null) {
             auditService.recordEvent("USER_CREATED", "USER", savedUser.getUserReference(), actor,
                     "Admin provisioned user: role=" + role.name() + ", email=" + normalizedEmail);
         }
 
-        return UserResponse.fromEntity(savedUser);
+        UserResponse userResponse = UserResponse.fromEntity(savedUser);
+        userResponse.setTemporaryPassword(password);
+        return userResponse;
+    }
+
+    /**
+     * Safely deletes a user record, strictly guarding root admin, active caller, and linked integrity records.
+     */
+    @Transactional
+    public void deleteUser(Long id, User actor) {
+        if (id == null) {
+            throw new ApiException("User ID cannot be null", HttpStatus.BAD_REQUEST);
+        }
+        User target = userRepository.findById(id)
+                .orElseThrow(() -> new ApiException("User not found with ID: " + id, HttpStatus.NOT_FOUND));
+
+        // Protection 1: Root Admin account cannot be deleted
+        if ("ADM-ROOT-001".equalsIgnoreCase(target.getUserReference())) {
+            throw new ApiException("The platform root administrator account (ADM-ROOT-001) cannot be deleted.", HttpStatus.FORBIDDEN);
+        }
+
+        // Protection 2: Cannot delete currently logged in admin
+        if (actor != null && target.getId().equals(actor.getId())) {
+            throw new ApiException("You cannot delete your own active administrator account.", HttpStatus.BAD_REQUEST);
+        }
+
+        // Protection 3: Check linked entities that prevent safe deletion
+        java.util.List<String> blockers = new java.util.ArrayList<>();
+        if (caseRepository != null && (caseRepository.existsByStudent(target) || caseRepository.existsByReporter(target) || caseRepository.existsByAssignedTo(target))) {
+            blockers.add("linked case records");
+        }
+        if (evidenceRepository != null && (evidenceRepository.existsByUploader(target) || evidenceRepository.existsByReviewedBy(target))) {
+            blockers.add("vaulted evidence items");
+        }
+        if (hearingRepository != null && (hearingRepository.existsByScheduledBy(target) || hearingRepository.existsByPresidingAuthority(target))) {
+            blockers.add("scheduled hearings");
+        }
+        if (referralRepository != null && (referralRepository.existsByStudent(target) || referralRepository.existsByCounselor(target) || referralRepository.existsByReferredBy(target))) {
+            blockers.add("counseling referrals");
+        }
+        if (appealRepository != null && (appealRepository.existsByAppellant(target) || appealRepository.existsByAssignedReviewer(target))) {
+            blockers.add("appellate petitions");
+        }
+
+        if (!blockers.isEmpty()) {
+            throw new ApiException(
+                    "Cannot delete user " + target.getUserReference() + " (" + target.getName() + ") because they have " +
+                            String.join(", ", blockers) + ". To revoke system access safely, deactivate this user instead.",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
+        // Clean up orphanable email verification records before user deletion
+        if (emailVerificationRepository != null) {
+            emailVerificationRepository.deleteByEmail(target.getEmail());
+        }
+
+        try {
+            userRepository.delete(target);
+            userRepository.flush();
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new ApiException(
+                    "Cannot delete user " + target.getUserReference() + " due to existing database integrity constraints. Please deactivate this user instead.",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
+        if (auditService != null) {
+            auditService.recordEvent("USER_DELETED", "USER", target.getUserReference(), actor,
+                    "Admin deleted user: email=" + target.getEmail() + ", role=" + target.getRole().name());
+        }
     }
 
     /**

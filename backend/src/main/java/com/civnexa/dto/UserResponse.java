@@ -33,6 +33,7 @@ public class UserResponse {
     private Boolean qrRevoked;
     private String emailDeliveryStatus;
     private String emailDeliveryMessage;
+    private String temporaryPassword;
 
     public UserResponse() {
     }
@@ -258,6 +259,14 @@ public class UserResponse {
 
     public void setEmailDeliveryMessage(String emailDeliveryMessage) {
         this.emailDeliveryMessage = emailDeliveryMessage;
+    }
+
+    public String getTemporaryPassword() {
+        return temporaryPassword;
+    }
+
+    public void setTemporaryPassword(String temporaryPassword) {
+        this.temporaryPassword = temporaryPassword;
     }
 
     @Override

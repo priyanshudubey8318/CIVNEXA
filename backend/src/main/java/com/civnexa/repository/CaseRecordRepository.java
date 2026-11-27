@@ -46,4 +46,10 @@ public interface CaseRecordRepository extends JpaRepository<CaseRecord, Long> {
     long countByStatusIn(List<CaseStatus> statuses);
 
     boolean existsByCaseNumber(String caseNumber);
+
+    boolean existsByStudent(User student);
+
+    boolean existsByReporter(User reporter);
+
+    boolean existsByAssignedTo(User assignedTo);
 }
