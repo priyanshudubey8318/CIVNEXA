@@ -37,6 +37,7 @@ import FileUploader from '../components/forms/FileUploader';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import caseService from '../services/caseService';
+import { isExplicitMockMode } from '../services/environment';
 import { staggerContainerVariants, staggerItemVariants } from '../animations/motionVariants';
 
 // Role Dashboards (Phase FE-5)
@@ -186,8 +187,12 @@ export const OverviewDemoPage = () => {
     loadData();
   };
 
-  // QR scan verification
+  // QR scan verification: open live camera scanner in production mode; retain mock modal only in explicit test/mock mode
   const handleSimulateQrScan = (studentOrEvent = null) => {
+    if (!isExplicitMockMode()) {
+      navigate('/scanner');
+      return;
+    }
     setIsQrModalOpen(true);
     setQrLookupError('');
 

@@ -38,10 +38,19 @@ public class QrController {
     }
 
     @PostMapping("/verify-student")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD', 'FACULTY', 'STAFF', 'COORDINATOR', 'COMMITTEE_MEMBER')")
     public ResponseEntity<ApiResponse<QrDTO.StudentIdVerificationResponse>> verifyStudentQr(
             @RequestBody Map<String, String> body) {
         String qrToken = body != null ? body.get("qrToken") : null;
-        QrDTO.StudentIdVerificationResponse response = qrService.verifyStudentQr(qrToken);
+        String rollNumber = body != null ? body.get("rollNumber") : null;
+        QrDTO.StudentIdVerificationResponse response = (qrToken != null && !qrToken.trim().isEmpty())
+                ? qrService.verifyStudentQr(qrToken)
+                : qrService.verifyStudentByRollNumber(rollNumber);
+        if (!response.isValid()) {
+            HttpStatus status = response.getUserReference() == null ? HttpStatus.NOT_FOUND : HttpStatus.BAD_REQUEST;
+            return ResponseEntity.status(status)
+                    .body(new ApiResponse<>(false, response.getMessage(), response, java.time.Instant.now()));
+        }
         return ResponseEntity.ok(ApiResponse.ok(response, response.getMessage()));
     }
 

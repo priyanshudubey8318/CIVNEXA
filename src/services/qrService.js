@@ -17,12 +17,22 @@ export const qrService = {
   },
 
   /**
-   * Verify a scanned student identity QR token
-   * @param {string} qrToken
+   * Verify a scanned student identity QR token or manual roll number fallback
+   * @param {string | { qrToken?: string, rollNumber?: string }} qrTokenOrPayload
    */
-  async verifyStudentQr(qrToken) {
-    const response = await apiClient.post('/qr/verify-student', { qrToken });
-    return response.data?.data || response.data;
+  async verifyStudentQr(qrTokenOrPayload) {
+    const payload = typeof qrTokenOrPayload === 'string'
+      ? { qrToken: qrTokenOrPayload }
+      : qrTokenOrPayload;
+    try {
+      const response = await apiClient.post('/qr/verify-student', payload);
+      return response.data?.data || response.data;
+    } catch (err) {
+      if (err?.response?.data?.data && typeof err.response.data.data.valid === 'boolean') {
+        return err.response.data.data;
+      }
+      throw err;
+    }
   },
 
   /**

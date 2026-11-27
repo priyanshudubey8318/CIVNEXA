@@ -50,6 +50,8 @@ public class QrDTO {
         private String photoUrl;
         private Instant verifiedAt;
         private String message;
+        private String conductStanding;
+        private int activeCasesCount;
 
         public StudentIdVerificationResponse() {}
 
@@ -73,6 +75,10 @@ public class QrDTO {
         public void setVerifiedAt(Instant verifiedAt) { this.verifiedAt = verifiedAt; }
         public String getMessage() { return message; }
         public void setMessage(String message) { this.message = message; }
+        public String getConductStanding() { return conductStanding; }
+        public void setConductStanding(String conductStanding) { this.conductStanding = conductStanding; }
+        public int getActiveCasesCount() { return activeCasesCount; }
+        public void setActiveCasesCount(int activeCasesCount) { this.activeCasesCount = activeCasesCount; }
     }
 
     public static class AttendanceSessionCreateRequest {

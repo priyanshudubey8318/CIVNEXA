@@ -11,6 +11,31 @@ import AiComplaintClassifier from '../components/ai/AiComplaintClassifier';
 import { qrService } from '../services/qrService';
 import { aiService } from '../services/aiService';
 
+const qrMocks = vi.hoisted(() => ({
+  start: vi.fn(),
+  stop: vi.fn().mockResolvedValue(undefined),
+  clear: vi.fn(),
+  scanFile: vi.fn(),
+  getCameras: vi.fn().mockResolvedValue([{ id: 'cam-1', label: 'Back Camera' }]),
+}));
+
+vi.mock('html5-qrcode', () => ({
+  Html5Qrcode: class MockHtml5Qrcode {
+    static getCameras = qrMocks.getCameras;
+    isScanning = false;
+    start = (...args) => {
+      this.isScanning = true;
+      return qrMocks.start(...args);
+    };
+    stop = (...args) => {
+      this.isScanning = false;
+      return qrMocks.stop(...args);
+    };
+    clear = qrMocks.clear;
+    scanFile = qrMocks.scanFile;
+  },
+}));
+
 vi.mock('../services/qrService', () => ({
   qrService: {
     getStudentCard: vi.fn(),
@@ -86,14 +111,15 @@ describe('CIVNEXA AI Intelligence & Real QR Scanner Components', () => {
     });
   });
 
-  // 2. Real QR Scanner with Manual Fallback
+  // 2. Real QR Scanner with Camera, File Scan, and Manual Fallback
   describe('Staff QR Scanner', () => {
-    it('renders camera controls and manual token fallback input', async () => {
+    it('renders camera controls, image upload button, and manual token/roll fallback input', async () => {
       renderWithProviders(<QrScannerPage />);
 
       expect(screen.getByText('Institutional QR Scanner')).toBeDefined();
       expect(screen.getByRole('button', { name: /Start Camera Scanner/i })).toBeDefined();
-      expect(screen.getByPlaceholderText(/e\.g\. DIGI-STU-\.\.\./i)).toBeDefined();
+      expect(screen.getByRole('button', { name: /Scan QR Image File/i })).toBeDefined();
+      expect(screen.getByPlaceholderText(/e\.g\. DIGI-STU-/i)).toBeDefined();
     });
 
     it('verifies student token when entered via manual fallback', async () => {
@@ -105,12 +131,14 @@ describe('CIVNEXA AI Intelligence & Real QR Scanner Components', () => {
         department: 'Computer Science',
         role: 'STUDENT',
         status: 'ACTIVE',
+        conductStanding: 'Good Standing (No Recorded Incidents)',
+        activeCasesCount: 0,
         message: 'Student identity successfully verified and authenticated.',
       });
 
       renderWithProviders(<QrScannerPage />);
 
-      const input = screen.getByPlaceholderText(/e\.g\. DIGI-STU-\.\.\./i);
+      const input = screen.getByPlaceholderText(/e\.g\. DIGI-STU-/i);
       const submitBtn = screen.getByRole('button', { name: /Verify Token/i });
 
       fireEvent.change(input, { target: { value: 'DIGI-STU-TEST123456' } });
@@ -119,6 +147,83 @@ describe('CIVNEXA AI Intelligence & Real QR Scanner Components', () => {
       expect(await screen.findByText('Verification Successful')).toBeDefined();
       expect(screen.getByText('Aarav Sharma')).toBeDefined();
       expect(screen.getByText('2026-CSE-042')).toBeDefined();
+      expect(screen.getByText(/Good Standing/i)).toBeDefined();
+    });
+
+    it('starts live camera scanner, handles decoded QR callback, and stops camera on unmount', async () => {
+      let decodedCallback = null;
+      qrMocks.start.mockImplementationOnce(async (_cam, _cfg, onSuccess) => {
+        decodedCallback = onSuccess;
+      });
+      qrService.verifyStudentQr.mockResolvedValueOnce({
+        valid: true,
+        userReference: 'STU-2026-99001',
+        studentName: 'Meera Krishnan',
+        rollNumber: '2026-CS-101',
+        department: 'Computer Science',
+        role: 'STUDENT',
+        status: 'ACTIVE',
+        conductStanding: 'Good Standing (No Recorded Incidents)',
+        activeCasesCount: 0,
+        message: 'Student identity successfully verified and authenticated.',
+      });
+
+      const originalMediaStreamTrack = globalThis.MediaStreamTrack;
+      globalThis.MediaStreamTrack = function () {};
+      if (!navigator.mediaDevices) {
+        Object.defineProperty(navigator, 'mediaDevices', { value: {}, configurable: true });
+      }
+
+      const { unmount } = renderWithProviders(<QrScannerPage />);
+
+      fireEvent.click(screen.getByRole('button', { name: /Start Camera Scanner/i }));
+
+      await waitFor(() => {
+        expect(qrMocks.start).toHaveBeenCalledTimes(1);
+      });
+      expect(await screen.findByRole('button', { name: /Stop Camera/i })).toBeDefined();
+
+      // Simulate Html5Qrcode decoding a real QR token
+      await decodedCallback('DIGI-STU-LIVE999');
+
+      expect(await screen.findByText('Verification Successful')).toBeDefined();
+      expect(screen.getByText('Meera Krishnan')).toBeDefined();
+      expect(qrService.verifyStudentQr).toHaveBeenCalledWith('DIGI-STU-LIVE999');
+      expect(qrMocks.stop).toHaveBeenCalled();
+
+      // Verify unmount cleanup also invokes stop when active
+      qrMocks.start.mockResolvedValueOnce(undefined);
+      fireEvent.click(screen.getByRole('button', { name: /Start Camera Scanner/i }));
+      await waitFor(() => {
+        expect(qrMocks.start).toHaveBeenCalledTimes(2);
+      });
+      const stopCallsBeforeUnmount = qrMocks.stop.mock.calls.length;
+      unmount();
+      await waitFor(() => {
+        expect(qrMocks.stop.mock.calls.length).toBeGreaterThan(stopCallsBeforeUnmount);
+      });
+
+      globalThis.MediaStreamTrack = originalMediaStreamTrack;
+    });
+
+    it('scans uploaded QR image file and displays rejection for invalid token', async () => {
+      qrMocks.scanFile.mockResolvedValueOnce('DIGI-STU-INVALID-000');
+      qrService.verifyStudentQr.mockResolvedValueOnce({
+        valid: false,
+        message: 'Unrecognized or invalid student identity QR token.',
+      });
+
+      renderWithProviders(<QrScannerPage />);
+
+      const fileInput = screen.getByLabelText(/Upload QR Image File/i);
+      const fakeFile = new File(['png-bytes'], 'student-qr.png', { type: 'image/png' });
+      fireEvent.change(fileInput, { target: { files: [fakeFile] } });
+
+      await waitFor(() => {
+        expect(qrMocks.scanFile).toHaveBeenCalledWith(fakeFile, false);
+      });
+      expect(await screen.findByText('Verification Rejected')).toBeDefined();
+      expect(screen.getByText(/Unrecognized or invalid student identity QR token/i)).toBeDefined();
     });
   });
 

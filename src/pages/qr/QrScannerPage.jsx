@@ -12,9 +12,30 @@ import {
   FileText,
   Shield,
   Layers,
-  Clock,
+  Upload,
+  RotateCcw,
   ArrowRight
 } from 'lucide-react';
+
+const SCANNER_CONTAINER_ID = 'qr-reader-container';
+
+function formatCameraError(err) {
+  if (typeof window !== 'undefined' && window.isSecureContext === false) {
+    return 'Camera access requires a secure context (HTTPS or localhost). Please use QR image upload or manual token/roll entry below.';
+  }
+  const name = err?.name || '';
+  const msg = String(err?.message || err || '');
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || /permission/i.test(msg)) {
+    return 'Camera permission was denied. Please allow camera access in your browser settings, or upload a QR image / enter a token manually below.';
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || /no.*camera|not found/i.test(msg)) {
+    return 'No camera device was found on this system. You can upload a QR image file or use manual token / roll number entry below.';
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError' || /in use|busy/i.test(msg)) {
+    return 'Camera is currently in use by another application. Close the other app or use QR image upload / manual entry below.';
+  }
+  return msg || 'Failed to start video camera stream. Please check camera permissions or use manual entry.';
+}
 
 export const QrScannerPage = () => {
   const [cameras, setCameras] = useState([]);
@@ -29,44 +50,80 @@ export const QrScannerPage = () => {
   const [actionSuccess, setActionSuccess] = useState(null);
 
   const html5QrCodeRef = useRef(null);
+  const scanningRef = useRef(false);
+  const fileInputRef = useRef(null);
 
-  // Load available camera devices on mount
+  const stopScanner = async () => {
+    const instance = html5QrCodeRef.current;
+    if (instance && (scanningRef.current || instance.isScanning)) {
+      try {
+        await instance.stop();
+      } catch {
+        // ignore stop errors during teardown
+      }
+      try {
+        instance.clear();
+      } catch {
+        // ignore clear errors
+      }
+    }
+    scanningRef.current = false;
+    setScanning(false);
+  };
+
+  // Load available camera devices on mount and guarantee camera cleanup on unmount
   useEffect(() => {
-    if (typeof window !== 'undefined' && typeof MediaStreamTrack !== 'undefined') {
+    let active = true;
+    if (typeof window !== 'undefined' && window.isSecureContext === false) {
+      setCameraError('Camera access requires HTTPS or localhost. Use QR image upload or manual lookup below.');
+    } else if (typeof navigator !== 'undefined' && navigator.mediaDevices && typeof MediaStreamTrack !== 'undefined') {
       Html5Qrcode.getCameras()
         .then((devices) => {
+          if (!active) return;
           if (devices && devices.length > 0) {
             setCameras(devices);
-            // Prefer back camera if available
-            const backCam = devices.find((d) => d.label.toLowerCase().includes('back') || d.label.toLowerCase().includes('rear'));
+            // Prefer back/rear camera on mobile/tablet
+            const backCam = devices.find((d) => /back|rear|environment/i.test(d.label || ''));
             setSelectedCameraId(backCam ? backCam.id : devices[0].id);
           } else {
-            setCameraError('No video cameras detected on this device. You may use manual token entry below.');
+            setCameraError('No video cameras detected on this device. You may upload a QR image or use manual entry below.');
           }
         })
         .catch((err) => {
-          setCameraError('Camera access unavailable or permission not yet granted. Use manual token input or grant permission.');
+          if (!active) return;
+          setCameraError(formatCameraError(err));
         });
     } else {
-      setCameraError('Video camera hardware not available in current environment. Manual entry active.');
+      setCameraError('Video camera hardware not available in current browser environment. Upload a QR image or use manual entry below.');
     }
 
     return () => {
+      active = false;
       stopScanner();
     };
   }, []);
 
-  const startScanner = async () => {
+  const getOrCreateScanner = () => {
+    if (!html5QrCodeRef.current) {
+      html5QrCodeRef.current = new Html5Qrcode(SCANNER_CONTAINER_ID);
+    }
+    return html5QrCodeRef.current;
+  };
+
+  const startScanner = async (overrideCameraId = null) => {
     setCameraError(null);
+    if (typeof window !== 'undefined' && window.isSecureContext === false) {
+      setCameraError(formatCameraError(new Error('Insecure context')));
+      return;
+    }
+
     try {
-      if (!html5QrCodeRef.current) {
-        html5QrCodeRef.current = new Html5Qrcode('qr-reader-container');
-      }
+      const scanner = getOrCreateScanner();
+      const targetId = overrideCameraId || selectedCameraId;
+      const cameraConfig = targetId ? targetId : { facingMode: 'environment' };
 
-      const cameraIdToUse = selectedCameraId || (cameras.length > 0 ? cameras[0].id : { facingMode: 'environment' });
-
-      await html5QrCodeRef.current.start(
-        cameraIdToUse,
+      await scanner.start(
+        cameraConfig,
         {
           fps: 10,
           qrbox: { width: 250, height: 250 },
@@ -74,40 +131,58 @@ export const QrScannerPage = () => {
         (decodedText) => {
           handleTokenScanned(decodedText);
         },
-        (errorMessage) => {
-          // Frame read callback - ignore noisy per-frame failures
+        () => {
+          // Ignore per-frame decode misses while scanning
         }
       );
+      scanningRef.current = true;
       setScanning(true);
     } catch (err) {
+      scanningRef.current = false;
       setScanning(false);
-      setCameraError(err?.message || 'Failed to start video camera stream. Please check camera permissions.');
+      setCameraError(formatCameraError(err));
     }
   };
 
-  const stopScanner = async () => {
-    if (html5QrCodeRef.current && scanning) {
-      try {
-        await html5QrCodeRef.current.stop();
-      } catch (err) {
-        // ignore error on stop
+  const handleTokenScanned = async (token) => {
+    await stopScanner();
+    await processToken(token, { fromQrScan: true });
+  };
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setCameraError(null);
+    await stopScanner();
+
+    try {
+      const scanner = getOrCreateScanner();
+      const decodedText = await scanner.scanFile(file, false);
+      await processToken(decodedText, { fromQrScan: true });
+    } catch (err) {
+      setScanResult({
+        type: 'ERROR',
+        rawToken: file.name,
+        data: {
+          valid: false,
+          message: 'Could not decode a valid QR code from the uploaded image. Please try a clearer image or enter the token manually.',
+        },
+      });
+    } finally {
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
       }
     }
-    setScanning(false);
-  };
-
-  const handleTokenScanned = (token) => {
-    stopScanner();
-    processToken(token);
   };
 
   const handleManualSubmit = (e) => {
     e.preventDefault();
     if (!manualToken.trim()) return;
-    processToken(manualToken.trim());
+    processToken(manualToken.trim(), { fromQrScan: false });
   };
 
-  const processToken = async (token) => {
+  const processToken = async (token, { fromQrScan = false } = {}) => {
     setVerifying(true);
     setScanResult(null);
     setActionSuccess(null);
@@ -115,7 +190,7 @@ export const QrScannerPage = () => {
     const cleanToken = token.trim();
 
     try {
-      if (cleanToken.startsWith('DIGI-STU-') || cleanToken.startsWith('STU-')) {
+      if (cleanToken.startsWith('DIGI-STU-')) {
         const studentData = await qrService.verifyStudentQr(cleanToken);
         setScanResult({ type: 'STUDENT', rawToken: cleanToken, data: studentData });
       } else if (cleanToken.startsWith('CX-TRK-') || cleanToken.startsWith('CX-')) {
@@ -124,31 +199,14 @@ export const QrScannerPage = () => {
       } else if (cleanToken.startsWith('EVD-CUST-') || cleanToken.startsWith('EVD-')) {
         const evidenceData = await qrService.verifyEvidenceCustody(cleanToken);
         setScanResult({ type: 'EVIDENCE', rawToken: cleanToken, data: evidenceData });
+      } else if (fromQrScan) {
+        // Real QR scan payload: verify cryptographically against backend qrToken
+        const studentData = await qrService.verifyStudentQr(cleanToken);
+        setScanResult({ type: 'STUDENT', rawToken: cleanToken, data: studentData });
       } else {
-        // Attempt student verification first as default fallback
-        try {
-          const studentData = await qrService.verifyStudentQr(cleanToken);
-          if (studentData.valid) {
-            setScanResult({ type: 'STUDENT', rawToken: cleanToken, data: studentData });
-            return;
-          }
-        } catch (_) {}
-
-        // Then attempt case verification
-        try {
-          const caseData = await qrService.verifyCaseQr(cleanToken);
-          if (caseData.valid) {
-            setScanResult({ type: 'CASE', rawToken: cleanToken, data: caseData });
-            return;
-          }
-        } catch (_) {}
-
-        // Generic unrecognized token
-        setScanResult({
-          type: 'UNKNOWN',
-          rawToken: cleanToken,
-          data: { valid: false, message: 'Unrecognized institutional QR token format.' },
-        });
+        // Manual fallback: allow Student Roll Number lookup
+        const studentData = await qrService.verifyStudentQr({ rollNumber: cleanToken });
+        setScanResult({ type: 'STUDENT', rawToken: cleanToken, data: studentData });
       }
     } catch (err) {
       setScanResult({
@@ -247,24 +305,49 @@ export const QrScannerPage = () => {
                 </div>
               )}
 
-              <div className="d-flex justify-content-center gap-2 mb-4">
+              <div className="d-flex flex-wrap justify-content-center gap-2 mb-4">
                 {!scanning ? (
-                  <button className="btn btn-primary d-flex align-items-center gap-2" onClick={startScanner}>
+                  <button
+                    type="button"
+                    className="btn btn-primary d-flex align-items-center gap-2"
+                    onClick={() => startScanner()}
+                  >
                     <Camera size={16} /> Start Camera Scanner
                   </button>
                 ) : (
-                  <button className="btn btn-danger d-flex align-items-center gap-2" onClick={stopScanner}>
+                  <button
+                    type="button"
+                    className="btn btn-danger d-flex align-items-center gap-2"
+                    onClick={stopScanner}
+                  >
                     <CameraOff size={16} /> Stop Camera
                   </button>
                 )}
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="d-none"
+                  aria-label="Upload QR Image File"
+                  onChange={handleFileUpload}
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary d-flex align-items-center gap-2"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={verifying}
+                >
+                  <Upload size={16} /> Scan QR Image File
+                </button>
               </div>
 
               <hr className="my-3 text-muted" />
 
-              {/* Manual Token Fallback Form */}
+              {/* Manual Token / Roll Number Fallback Form */}
               <form onSubmit={handleManualSubmit} className="text-start">
                 <label className="form-label small fw-semibold text-muted">
-                  Manual Token Fallback (If camera is unavailable):
+                  Manual Token or Roll Number Fallback (If camera is unavailable):
                 </label>
                 <div className="input-group">
                   <span className="input-group-text bg-light">
@@ -273,7 +356,7 @@ export const QrScannerPage = () => {
                   <input
                     type="text"
                     className="form-control"
-                    placeholder="e.g. DIGI-STU-..., CX-TRK-..., EVD-CUST-..."
+                    placeholder="e.g. DIGI-STU-..., 22CSE041, CX-TRK-..."
                     value={manualToken}
                     onChange={(e) => setManualToken(e.target.value)}
                   />
@@ -347,10 +430,18 @@ export const QrScannerPage = () => {
                       <div className="small mb-1">
                         <span className="text-muted">Academic Role:</span> {scanResult.data.role}
                       </div>
-                      <div className="small">
+                      <div className="small mb-1">
                         <span className="text-muted">Account Status:</span>{' '}
                         <span className="badge bg-success">{scanResult.data.status}</span>
                       </div>
+                      {scanResult.data.conductStanding && (
+                        <div className="small mt-2 pt-2 border-top">
+                          <span className="text-muted">Conduct Standing:</span>{' '}
+                          <span className={scanResult.data.activeCasesCount > 0 ? 'text-danger fw-semibold' : 'text-success fw-semibold'}>
+                            {scanResult.data.conductStanding}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -459,8 +550,21 @@ export const QrScannerPage = () => {
                     </div>
                   )}
 
-                  <div className="mt-3 text-muted small text-end">
-                    Token: <span className="font-monospace">{scanResult.rawToken}</span>
+                  <div className="mt-3 d-flex justify-content-between align-items-center">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+                      onClick={() => {
+                        setScanResult(null);
+                        setActionSuccess(null);
+                        setManualToken('');
+                      }}
+                    >
+                      <RotateCcw size={13} /> Reset Scanner
+                    </button>
+                    <div className="text-muted small text-end text-truncate ms-2" style={{ maxWidth: '180px' }}>
+                      Token: <span className="font-monospace">{scanResult.rawToken}</span>
+                    </div>
                   </div>
                 </div>
               )}

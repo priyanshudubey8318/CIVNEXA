@@ -2,6 +2,7 @@ package com.civnexa.service;
 
 import com.civnexa.dto.QrDTO;
 import com.civnexa.entity.*;
+import com.civnexa.entity.enums.CaseStatus;
 import com.civnexa.entity.enums.RoleType;
 import com.civnexa.exception.ApiException;
 import com.civnexa.repository.*;
@@ -90,12 +91,26 @@ public class QrService {
         }
 
         Optional<User> userOpt = userRepository.findByQrToken(qrToken.trim());
+        return buildStudentVerificationResponse(userOpt, "Unrecognized or invalid student identity QR token.");
+    }
+
+    @Transactional(readOnly = true)
+    public QrDTO.StudentIdVerificationResponse verifyStudentByRollNumber(String rollNumber) {
+        if (rollNumber == null || rollNumber.trim().isEmpty()) {
+            throw new ApiException("Roll number is required", HttpStatus.BAD_REQUEST);
+        }
+
+        Optional<User> userOpt = userRepository.findByRollNumberIgnoreCase(rollNumber.trim());
+        return buildStudentVerificationResponse(userOpt, "No student found with roll number: " + rollNumber.trim());
+    }
+
+    private QrDTO.StudentIdVerificationResponse buildStudentVerificationResponse(Optional<User> userOpt, String notFoundMessage) {
         QrDTO.StudentIdVerificationResponse resp = new QrDTO.StudentIdVerificationResponse();
         resp.setVerifiedAt(Instant.now());
 
         if (userOpt.isEmpty()) {
             resp.setValid(false);
-            resp.setMessage("Unrecognized or invalid student identity QR token.");
+            resp.setMessage(notFoundMessage);
             return resp;
         }
 
@@ -118,6 +133,16 @@ public class QrService {
             return resp;
         }
 
+        List<CaseRecord> studentCases = caseRepository != null ? caseRepository.findByStudent(user) : Collections.emptyList();
+        long activeCasesCount = studentCases.stream()
+                .filter(c -> c.getStatus() != CaseStatus.CLOSED && c.getStatus() != CaseStatus.RESOLVED)
+                .count();
+        String conductStanding = activeCasesCount > 0
+                ? activeCasesCount + " Active Case(s) Under Review"
+                : (studentCases.isEmpty()
+                    ? "Good Standing (No Recorded Incidents)"
+                    : "Good Standing (" + studentCases.size() + " Resolved Record(s))");
+
         resp.setValid(true);
         resp.setUserReference(user.getUserReference());
         resp.setStudentName(user.getName());
@@ -126,6 +151,8 @@ public class QrService {
         resp.setRole(user.getRole() != null ? user.getRole().name() : "STUDENT");
         resp.setStatus(user.getStatus());
         resp.setPhotoUrl("/api/v1/users/" + user.getId() + "/photo");
+        resp.setActiveCasesCount((int) activeCasesCount);
+        resp.setConductStanding(conductStanding);
         resp.setMessage("Student identity successfully verified and authenticated.");
 
         return resp;

@@ -36,6 +36,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByEnrollmentNumber(String enrollmentNumber);
 
+    @EntityGraph(attributePaths = {"department"})
     Optional<User> findByQrToken(String qrToken);
 
     @EntityGraph(attributePaths = {"department"})
@@ -69,6 +70,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByRollNumberIgnoreCase(String rollNumber);
 
+    @EntityGraph(attributePaths = {"department"})
     Optional<User> findByRollNumberIgnoreCase(String rollNumber);
 
     boolean existsByRole(RoleType role);
