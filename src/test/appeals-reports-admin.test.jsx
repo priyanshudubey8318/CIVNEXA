@@ -125,7 +125,9 @@ describe('CIVNEXA FE-6: Appellate Review, Institutional Reporting & System Admin
       expect(await screen.findByText('Institutional Decision Appeals & Appellate Review')).toBeDefined();
       expect(screen.getByText(/Student Appeals/i)).toBeDefined();
       expect(screen.getByText(/Grounds for Appeal/i)).toBeDefined();
-      expect(screen.getByText(/Lodge New Appeal/i)).toBeDefined();
+      expect(screen.getByText(/File Appeal Petition/i)).toBeDefined();
+      expect(screen.queryByText(/Lodge New Appeal/i)).toBeNull();
+      expect(screen.queryByText(/Appellate Code of Practice/i)).toBeNull();
       expect(screen.getByText(/My Filed Appellate Dockets & Inquiries/i)).toBeDefined();
     });
   });

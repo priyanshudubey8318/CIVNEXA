@@ -72,6 +72,10 @@ describe('Client-Side Routing Verification (FE-1)', () => {
   it('renders UnauthorizedPage at "/unauthorized"', async () => {
     renderWithProviders('/unauthorized');
     expect(await screen.findByText('Access Restricted')).toBeDefined();
+    expect(screen.getByText(/You do not have permission to view this page/i)).toBeDefined();
+    expect(screen.getByText('Return to Dashboard')).toBeDefined();
+    expect(screen.queryByText(/Development Role Switcher/i)).toBeNull();
+    expect(screen.queryByText(/Change Active Role/i)).toBeNull();
   });
 
   it('renders NotFoundPage on unknown route', async () => {

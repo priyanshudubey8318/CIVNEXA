@@ -133,5 +133,14 @@
   - Confirmed `/settings` does not render `"Role Permissions & Authority"`.
   - Registered temporary student with phone `+91 90123 45678` -> confirmed `users.phone = '+91 90123 45678'` in MySQL `civnexa.users` (`id=85`), approved account, logged in, verified `/student/profile` rendered only real DB-backed fields with zero mock strings, and cleaned up temporary user (`0` remaining rows).
 
+### Student Appeals De-Duplication & Access Restricted Cleanup
+- **Changes:**
+  - `src/pages/student/StudentAppealsPage.jsx`: Removed redundant header buttons (`Appellate Code of Practice` and `Lodge New Appeal`); kept single card actions (`File Appeal Petition` modal, `View Original Case Dockets` -> `/cases`, `Contact Student Welfare Desk` -> `/student/support`).
+  - `src/pages/UnauthorizedPage.jsx`: Removed leftover prototype text (`"Use the Development Role Switcher..."`) and `"Change Active Role"` button; kept clean permission message (`"You do not have permission to view this page"`), and a single **"Return to Dashboard"** button (`to="/dashboard"`).
+  - Updated Vitest assertions in `src/test/appeals-reports-admin.test.jsx`, `src/test/routes.test.jsx`, and `src/test/roles-navigation.test.jsx`.
+- **Verification:**
+  - **Frontend Vitest (`npm test -- --run --maxWorkers=2`):** **16 / 16** test files passed, **193 / 193** tests passed.
+  - **Live Playwright (`http://localhost:5174` as `STUDENT`):** Confirmed duplicate header buttons are absent on `/student/appeals`, `File Appeal Petition` opens modal cleanly, `View Original Case Dockets` -> `/cases`, `Contact Student Welfare Desk` -> `/student/support`, and `/admin/users` renders the clean `"Access Restricted"` page with only `"Return to Dashboard"`.
+
 > Append new verified tasks, commits, test counts, and live verification notes below as subsequent tasks are completed.
 

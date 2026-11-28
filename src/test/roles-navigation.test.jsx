@@ -76,7 +76,7 @@ describe('FE-2 Role Navigation Configuration & Route Guards', () => {
 
     // Student must not access Super Admin User Management
     expect(await screen.findByText('Access Restricted')).toBeDefined();
-    expect(screen.getByText(/Your current persona role/i)).toBeDefined();
+    expect(screen.getByText(/You do not have permission to view this page/i)).toBeDefined();
   });
 
   it('allows authorized role to access their specific workspace module', async () => {

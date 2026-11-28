@@ -219,25 +219,6 @@ export const StudentAppealsPage = () => {
             Student Appeals
           </span>
         }
-        actions={
-          <div className="d-flex align-items-center gap-2">
-            <Link to="/policies" className="cx-btn cx-btn-outline text-decoration-none">
-              <FileText size={15} />
-              <span>Appellate Code of Practice</span>
-            </Link>
-            <button
-              type="button"
-              onClick={() => {
-                resetWizard();
-                setIsSubmitModalOpen(true);
-              }}
-              className="cx-btn cx-btn-teal"
-            >
-              <Plus size={15} />
-              <span>Lodge New Appeal</span>
-            </button>
-          </div>
-        }
       />
 
       {/* Prominent Architectural Banner */}

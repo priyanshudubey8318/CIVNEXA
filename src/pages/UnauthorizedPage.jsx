@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import AnimatedPage from '../components/common/AnimatedPage';
-import { ShieldAlert, Home, RefreshCw } from 'lucide-react';
+import { ShieldAlert, Home } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export const UnauthorizedPage = () => {
@@ -19,23 +19,14 @@ export const UnauthorizedPage = () => {
         >
           <ShieldAlert size={40} />
         </div>
-        <h1 className="h3 fw-bold text-dark mb-1">Access Restricted</h1>
-        <p className="text-muted small mb-2" style={{ maxWidth: '420px' }}>
-          Your current persona role (<strong className="text-dark">{currentRole.label}</strong>) does not have authorization to view this sensitive institutional dossier or confidential hearing file.
+        <h1 className="h3 fw-bold text-dark mb-2">Access Restricted</h1>
+        <p className="text-muted small mb-4" style={{ maxWidth: '420px' }}>
+          You do not have permission to view this page ({currentRole.label}).
         </p>
-        <p className="text-muted small mb-4" style={{ fontSize: '0.75rem' }}>
-          (Use the Development Role Switcher in the topbar to test access with Dean or Central Admin roles.)
-        </p>
-        <div className="d-flex gap-2">
-          <Link to="/" className="cx-btn cx-btn-outline">
-            <Home size={15} />
-            <span>Return to Overview</span>
-          </Link>
-          <Link to="/settings" className="cx-btn cx-btn-primary">
-            <RefreshCw size={15} />
-            <span>Change Active Role</span>
-          </Link>
-        </div>
+        <Link to="/dashboard" className="cx-btn cx-btn-primary text-decoration-none">
+          <Home size={15} />
+          <span>Return to Dashboard</span>
+        </Link>
       </div>
     </AnimatedPage>
   );
