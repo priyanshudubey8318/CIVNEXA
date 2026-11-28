@@ -37,14 +37,19 @@ public class HearingController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<HearingDTO.Response>>> getHearings(
-            @RequestParam(value = "caseId", required = false) String caseId) {
-        List<HearingDTO.Response> list = hearingService.getHearings(caseId);
+            @RequestParam(value = "caseId", required = false) String caseId,
+            @AuthenticationPrincipal CivnexaUserPrincipal principal) {
+        User caller = principal != null ? principal.getUser() : null;
+        List<HearingDTO.Response> list = hearingService.getHearings(caseId, caller);
         return ResponseEntity.ok(ApiResponse.ok(list, "Hearings retrieved successfully"));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<HearingDTO.Response>> getHearingById(@PathVariable String id) {
-        HearingDTO.Response response = hearingService.getHearingById(id);
+    public ResponseEntity<ApiResponse<HearingDTO.Response>> getHearingById(
+            @PathVariable String id,
+            @AuthenticationPrincipal CivnexaUserPrincipal principal) {
+        User caller = principal != null ? principal.getUser() : null;
+        HearingDTO.Response response = hearingService.getHearingById(id, caller);
         return ResponseEntity.ok(ApiResponse.ok(response, "Hearing details retrieved"));
     }
 

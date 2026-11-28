@@ -104,27 +104,12 @@ export const StudentDashboard = ({ onInspectCase = null }) => {
 
   const quickActions = [
     {
-      label: 'Report Incident',
-      icon: Plus,
-      to: '/cases/create',
-      color: '#DC2626',
-      description: 'Report campus safety or conduct incident',
-      featured: true,
-    },
-    {
       label: 'File a Grievance',
       icon: FileQuestion,
       to: '/grievances/raise',
       color: 'var(--cx-teal-700)',
       description: 'Academic or safety complaint',
-    },
-    {
-      label: 'Respond to Notice',
-      icon: Clock,
-      to: '/student/responses',
-      color: '#DC2626',
-      description: 'Submit written explanation',
-      badge: pendingResponseCases.length > 0 ? `${pendingResponseCases.length} Action` : null,
+      featured: true,
     },
     {
       label: 'Request Counseling',
@@ -132,6 +117,13 @@ export const StudentDashboard = ({ onInspectCase = null }) => {
       to: '/student/support',
       color: '#059669',
       description: 'Confidential wellness session',
+    },
+    {
+      label: 'Digital Student ID',
+      icon: ShieldCheck,
+      to: '/student/digital-id',
+      color: '#0F766E',
+      description: 'QR credential & verification',
     },
     {
       label: 'My Full Profile',

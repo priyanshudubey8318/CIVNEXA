@@ -67,9 +67,9 @@ const mockStudent = {
   status: 'ACTIVE',
 };
 
-const renderWithProviders = (ui) => {
+const renderWithProviders = (ui, user = mockStudent) => {
   window.sessionStorage.setItem('civnexa_auth_session', 'active');
-  window.sessionStorage.setItem('civnexa_current_user', JSON.stringify(mockStudent));
+  window.sessionStorage.setItem('civnexa_current_user', JSON.stringify(user));
 
   return render(
     <MemoryRouter>
@@ -336,7 +336,7 @@ describe('CIVNEXA AI Intelligence & Real QR Scanner Components', () => {
         Object.defineProperty(navigator, 'mediaDevices', { value: {}, configurable: true });
       }
 
-      renderWithProviders(<CaseCreatePage />);
+      renderWithProviders(<CaseCreatePage />, { ...mockStudent, role: 'FACULTY' });
 
       // Open QR scanner modal
       fireEvent.click(screen.getByRole('button', { name: /Scan Student QR/i }));
@@ -394,7 +394,7 @@ describe('CIVNEXA AI Intelligence & Real QR Scanner Components', () => {
       });
 
       window.sessionStorage.setItem('civnexa_auth_session', 'active');
-      window.sessionStorage.setItem('civnexa_current_user', JSON.stringify(mockStudent));
+      window.sessionStorage.setItem('civnexa_current_user', JSON.stringify({ ...mockStudent, role: 'FACULTY' }));
 
       render(
         <MemoryRouter initialEntries={['/scanner']}>

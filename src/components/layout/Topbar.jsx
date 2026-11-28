@@ -67,24 +67,26 @@ export const Topbar = ({ onOpenMobileMenu, className = '' }) => {
           <Menu size={22} />
         </button>
 
-        <div className="d-none d-md-flex align-items-center position-relative" style={{ width: '280px' }}>
-          <Search
-            size={16}
-            className="position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"
-            style={{ pointerEvents: 'none' }}
-          />
-          <input
-            type="text"
-            placeholder="Search cases, students, records..."
-            className="cx-input ps-5 pe-3 py-1.5"
-            style={{ fontSize: '0.8125rem', backgroundColor: 'var(--cx-slate-50)' }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                navigate(`/cases?q=${encodeURIComponent(e.target.value)}`);
-              }
-            }}
-          />
-        </div>
+        {currentUser?.role !== 'STUDENT' && (
+          <div className="d-none d-md-flex align-items-center position-relative" style={{ width: '280px' }}>
+            <Search
+              size={16}
+              className="position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"
+              style={{ pointerEvents: 'none' }}
+            />
+            <input
+              type="text"
+              placeholder="Search cases, students, records..."
+              className="cx-input ps-5 pe-3 py-1.5"
+              style={{ fontSize: '0.8125rem', backgroundColor: 'var(--cx-slate-50)' }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  navigate(`/cases?q=${encodeURIComponent(e.target.value)}`);
+                }
+              }}
+            />
+          </div>
+        )}
       </div>
 
       {/* Right: Active Role Badge, Notifications & Profile */}

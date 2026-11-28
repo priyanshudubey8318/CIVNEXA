@@ -322,25 +322,30 @@ export const OverviewDemoPage = () => {
     },
   ];
 
+  const canAccessGlobalOverview = currentUser?.role === 'SUPER_ADMIN' || currentUser?.role === 'DEAN';
+  const effectiveViewMode = canAccessGlobalOverview ? viewMode : 'role_dashboard';
+
   return (
     <AnimatedPage>
-      {/* Platform View Switcher */}
-      <div className="d-flex align-items-center justify-content-between mb-3 px-1">
-        <span className="badge bg-light text-secondary border px-2.5 py-1" style={{ fontSize: '0.72rem' }}>
-          Active View: <strong>{viewMode === 'role_dashboard' ? `Role Dashboard (${currentUser?.roleLabel || currentUser?.role || 'Dean'})` : 'CIVNEXA Platform Overview'}</strong>
-        </span>
-        <button
-          type="button"
-          onClick={() => setViewMode(viewMode === 'role_dashboard' ? 'legacy_showcase' : 'role_dashboard')}
-          className="btn btn-sm btn-outline-secondary py-1 px-2.5 d-inline-flex align-items-center gap-1.5"
-          style={{ fontSize: '0.75rem' }}
-        >
-          <Layers size={13} />
-          <span>{viewMode === 'role_dashboard' ? 'Switch to Full Platform Overview' : 'Switch to Dedicated Role Dashboard'}</span>
-        </button>
-      </div>
+      {/* Platform View Switcher (Executive Roles Only) */}
+      {canAccessGlobalOverview && (
+        <div className="d-flex align-items-center justify-content-between mb-3 px-1">
+          <span className="badge bg-light text-secondary border px-2.5 py-1" style={{ fontSize: '0.72rem' }}>
+            Active View: <strong>{effectiveViewMode === 'role_dashboard' ? `Role Dashboard (${currentUser?.roleLabel || currentUser?.role || 'Dean'})` : 'CIVNEXA Platform Overview'}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => setViewMode(viewMode === 'role_dashboard' ? 'legacy_showcase' : 'role_dashboard')}
+            className="btn btn-sm btn-outline-secondary py-1 px-2.5 d-inline-flex align-items-center gap-1.5"
+            style={{ fontSize: '0.75rem' }}
+          >
+            <Layers size={13} />
+            <span>{effectiveViewMode === 'role_dashboard' ? 'Switch to Full Platform Overview' : 'Switch to Dedicated Role Dashboard'}</span>
+          </button>
+        </div>
+      )}
 
-      {viewMode === 'role_dashboard' ? (
+      {effectiveViewMode === 'role_dashboard' ? (
         renderRoleDashboard()
       ) : (
         <>

@@ -177,7 +177,7 @@ public class AdminUserController {
      * Search students by name, roll number, or email.
      */
     @GetMapping({"/users/students", "/students"})
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD', 'COORDINATOR', 'FACULTY', 'STAFF', 'COMMITTEE_MEMBER', 'STUDENT')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD', 'COORDINATOR', 'FACULTY', 'STAFF', 'COMMITTEE_MEMBER')")
     public ResponseEntity<ApiResponse<List<UserResponse>>> searchStudents(
             @RequestParam(value = "query", required = false) String query) {
         List<UserResponse> students = authService.searchStudents(query);

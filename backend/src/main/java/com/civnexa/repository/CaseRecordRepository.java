@@ -27,6 +27,10 @@ public interface CaseRecordRepository extends JpaRepository<CaseRecord, Long> {
 
     List<CaseRecord> findByStudent(User student);
 
+    Page<CaseRecord> findByStudentOrReporter(User student, User reporter, Pageable pageable);
+
+    List<CaseRecord> findByStudentOrReporter(User student, User reporter);
+
     List<CaseRecord> findByReporter(User reporter);
 
     List<CaseRecord> findByAssignedTo(User assignedTo);

@@ -146,6 +146,12 @@ public class CounselingService {
     @Transactional(readOnly = true)
     public CounselingDTO.ReferralResponse getReferralById(String identifier, User caller) {
         CounselingReferral referral = resolveReferral(identifier);
+        if (caller != null && caller.getRole() == RoleType.STUDENT) {
+            boolean isStudent = referral.getStudent() != null && referral.getStudent().getId().equals(caller.getId());
+            if (!isStudent) {
+                throw new ApiException("Access denied: you may only view your own counseling referrals", HttpStatus.FORBIDDEN);
+            }
+        }
         return assembleReferral(referral, caller);
     }
 

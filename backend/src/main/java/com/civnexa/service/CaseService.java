@@ -138,8 +138,19 @@ public class CaseService {
         return assembleDetail(saved, reporter);
     }
 
+    private boolean isStudentOwner(CaseRecord record, User caller) {
+        if (record == null || caller == null) return false;
+        boolean isStudent = record.getStudent() != null && record.getStudent().getId().equals(caller.getId());
+        boolean isReporter = record.getReporter() != null && record.getReporter().getId().equals(caller.getId());
+        return isStudent || isReporter;
+    }
+
     @Transactional(readOnly = true)
     public Page<CaseDTO.DetailResponse> getAllCases(Pageable pageable, User caller) {
+        if (caller != null && caller.getRole() == RoleType.STUDENT) {
+            return caseRepository.findByStudentOrReporter(caller, caller, pageable)
+                    .map(c -> assembleDetail(c, caller));
+        }
         return caseRepository.findAll(pageable)
                 .map(c -> assembleDetail(c, caller));
     }
@@ -164,6 +175,9 @@ public class CaseService {
     @Transactional(readOnly = true)
     public CaseDTO.DetailResponse getCaseById(String identifier, User caller) {
         CaseRecord record = resolveCaseRecord(identifier);
+        if (caller != null && caller.getRole() == RoleType.STUDENT && !isStudentOwner(record, caller)) {
+            throw new ApiException("Access denied: you may only view your own case records", HttpStatus.FORBIDDEN);
+        }
         return assembleDetail(record, caller);
     }
 
@@ -307,6 +321,38 @@ public class CaseService {
 
     @Transactional(readOnly = true)
     public CaseDTO.StatsResponse getStats() {
+        return getStats(null);
+    }
+
+    @Transactional(readOnly = true)
+    public CaseDTO.StatsResponse getStats(User caller) {
+        if (caller != null && caller.getRole() == RoleType.STUDENT) {
+            List<CaseRecord> ownCases = caseRepository.findByStudentOrReporter(caller, caller);
+            java.util.Set<CaseStatus> openStatuses = java.util.Set.of(
+                    CaseStatus.SUBMITTED,
+                    CaseStatus.PENDING_VERIFICATION,
+                    CaseStatus.VERIFIED,
+                    CaseStatus.ASSIGNED,
+                    CaseStatus.UNDER_INVESTIGATION,
+                    CaseStatus.AWAITING_RESPONSE,
+                    CaseStatus.HEARING_SCHEDULED,
+                    CaseStatus.DECISION_PENDING
+            );
+            long total = ownCases.size();
+            long open = ownCases.stream().filter(c -> openStatuses.contains(c.getStatus())).count();
+            long underInv = ownCases.stream().filter(c -> c.getStatus() == CaseStatus.UNDER_INVESTIGATION).count();
+            long closed = ownCases.stream().filter(c -> c.getStatus() == CaseStatus.RESOLVED || c.getStatus() == CaseStatus.CLOSED).count();
+            long pending = ownCases.stream().filter(c -> c.getStatus() == CaseStatus.PENDING_VERIFICATION).count();
+            long critical = ownCases.stream().filter(c -> c.getPriority() == Priority.CRITICAL).count();
+
+            CaseDTO.StatsResponse resp = new CaseDTO.StatsResponse(total, open, underInv, closed, pending, critical);
+            resp.setTotalStudents(0L);
+            resp.setRegisteredStudents(0L);
+            resp.setResolvedCases(closed);
+            resp.setActiveCases(open);
+            return resp;
+        }
+
         long total = caseRepository.count();
         long open = caseRepository.countByStatusIn(List.of(
                 CaseStatus.SUBMITTED,

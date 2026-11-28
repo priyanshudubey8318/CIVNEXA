@@ -36,14 +36,19 @@ public class AppealController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<AppealDTO.Response>>> getAppeals(
-            @RequestParam(value = "caseId", required = false) String caseId) {
-        List<AppealDTO.Response> list = appealService.getAppeals(caseId);
+            @RequestParam(value = "caseId", required = false) String caseId,
+            @AuthenticationPrincipal CivnexaUserPrincipal principal) {
+        User caller = principal != null ? principal.getUser() : null;
+        List<AppealDTO.Response> list = appealService.getAppeals(caseId, caller);
         return ResponseEntity.ok(ApiResponse.ok(list, "Appeals list retrieved"));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<AppealDTO.Response>> getAppealById(@PathVariable String id) {
-        AppealDTO.Response response = appealService.getAppealById(id);
+    public ResponseEntity<ApiResponse<AppealDTO.Response>> getAppealById(
+            @PathVariable String id,
+            @AuthenticationPrincipal CivnexaUserPrincipal principal) {
+        User caller = principal != null ? principal.getUser() : null;
+        AppealDTO.Response response = appealService.getAppealById(id, caller);
         return ResponseEntity.ok(ApiResponse.ok(response, "Appeal details retrieved"));
     }
 

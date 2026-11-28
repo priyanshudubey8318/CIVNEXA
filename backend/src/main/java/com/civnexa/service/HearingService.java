@@ -147,8 +147,21 @@ public class HearingService {
         return HearingDTO.Response.fromEntity(saved);
     }
 
+    private boolean isStudentOwner(CaseRecord record, User caller) {
+        if (record == null || caller == null) return false;
+        boolean isStudent = record.getStudent() != null && record.getStudent().getId().equals(caller.getId());
+        boolean isReporter = record.getReporter() != null && record.getReporter().getId().equals(caller.getId());
+        return isStudent || isReporter;
+    }
+
     @Transactional(readOnly = true)
     public List<HearingDTO.Response> getHearings(String caseIdentifier) {
+        return getHearings(caseIdentifier, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<HearingDTO.Response> getHearings(String caseIdentifier, User caller) {
+        boolean isStudentCaller = caller != null && caller.getRole() == com.civnexa.entity.enums.RoleType.STUDENT;
         if (caseIdentifier != null && !caseIdentifier.isBlank()) {
             CaseRecord record = null;
             try {
@@ -159,12 +172,18 @@ public class HearingService {
                 record = caseRepository.findByCaseNumber(caseIdentifier.trim()).orElse(null);
             }
             if (record != null) {
+                if (isStudentCaller && !isStudentOwner(record, caller)) {
+                    throw new ApiException("Access denied: you may only view hearings for your own cases", HttpStatus.FORBIDDEN);
+                }
                 return hearingRepository.findByCaseRecord(record)
                         .stream().map(HearingDTO.Response::fromEntity).collect(Collectors.toList());
             }
         }
         return hearingRepository.findAll()
-                .stream().map(HearingDTO.Response::fromEntity).collect(Collectors.toList());
+                .stream()
+                .filter(h -> !isStudentCaller || isStudentOwner(h.getCaseRecord(), caller))
+                .map(HearingDTO.Response::fromEntity)
+                .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
@@ -187,7 +206,16 @@ public class HearingService {
 
     @Transactional(readOnly = true)
     public HearingDTO.Response getHearingById(String identifier) {
+        return getHearingById(identifier, null);
+    }
+
+    @Transactional(readOnly = true)
+    public HearingDTO.Response getHearingById(String identifier, User caller) {
         Hearing hearing = resolveHearing(identifier);
+        if (caller != null && caller.getRole() == com.civnexa.entity.enums.RoleType.STUDENT
+                && !isStudentOwner(hearing.getCaseRecord(), caller)) {
+            throw new ApiException("Access denied: you may only view your own hearings", HttpStatus.FORBIDDEN);
+        }
         return HearingDTO.Response.fromEntity(hearing);
     }
 

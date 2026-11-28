@@ -115,8 +115,24 @@ export const CaseCreatePage = () => {
       const mapped = mapVerifiedStudentToSelection(verified);
       setSelectedStudent(mapped);
       setErrors((prev) => ({ ...prev, student: null }));
+    } else if (currentUser?.role === 'STUDENT' && !selectedStudent) {
+      setSelectedStudent({
+        id: currentUser.id,
+        numericId: currentUser.id,
+        name: currentUser.name,
+        rollNo: currentUser.rollNumber || currentUser.institutionalId || 'STUDENT',
+        enrollmentNo: currentUser.rollNumber || currentUser.institutionalId || `ENR-${currentUser.id}`,
+        email: currentUser.email,
+        department: currentUser.department?.name || currentUser.departmentName || 'General',
+        departmentId: currentUser.departmentId || currentUser.department?.id || null,
+        departmentCode: currentUser.department?.code || currentUser.departmentCode || '',
+        course: 'Academic Scholar',
+        semester: 'Current Term',
+        section: 'Section A',
+        avatar: currentUser.name ? currentUser.name.substring(0, 2).toUpperCase() : 'ST',
+      });
     }
-  }, [routerLocation.state]);
+  }, [routerLocation.state, currentUser]);
 
   // Keep Step 2 department synchronized whenever selectedStudent or active departments load
   useEffect(() => {
@@ -410,20 +426,26 @@ export const CaseCreatePage = () => {
           >
             <div className="d-flex align-items-center justify-content-between mb-4 pb-2 border-bottom">
               <div>
-                <h2 className="h5 fw-bold text-dark mb-1">Step 1: Identify Student Record</h2>
+                <h2 className="h5 fw-bold text-dark mb-1">
+                  {currentUser?.role === 'STUDENT' ? 'Step 1: Confirm Your Student Record' : 'Step 1: Identify Student Record'}
+                </h2>
                 <p className="text-muted small mb-0">
-                  Search student directory by Roll Number, Enrollment ID, Student Name, or Scan Campus QR.
+                  {currentUser?.role === 'STUDENT'
+                    ? 'Your institutional profile is automatically linked for privacy-scoped incident reporting.'
+                    : 'Search student directory by Roll Number, Enrollment ID, Student Name, or Scan Campus QR.'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsQrScannerOpen(true)}
-                className="cx-btn cx-btn-outline d-flex align-items-center gap-1.5"
-                title="Scan student digital ID QR code"
-              >
-                <QrCode size={16} />
-                <span>Scan Student QR</span>
-              </button>
+              {currentUser?.role !== 'STUDENT' && (
+                <button
+                  type="button"
+                  onClick={() => setIsQrScannerOpen(true)}
+                  className="cx-btn cx-btn-outline d-flex align-items-center gap-1.5"
+                  title="Scan student digital ID QR code"
+                >
+                  <QrCode size={16} />
+                  <span>Scan Student QR</span>
+                </button>
+              )}
             </div>
 
             {/* Selected Student Preview Card */}
@@ -464,14 +486,16 @@ export const CaseCreatePage = () => {
                       </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedStudent(null)}
-                    className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
-                  >
-                    <X size={14} />
-                    <span>Change Student</span>
-                  </button>
+                  {currentUser?.role !== 'STUDENT' && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedStudent(null)}
+                      className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+                    >
+                      <X size={14} />
+                      <span>Change Student</span>
+                    </button>
+                  )}
                 </div>
               </div>
             ) : (

@@ -120,14 +120,6 @@ export const HodDashboard = ({ onInspectCase = null }) => {
 
   const quickActions = [
     {
-      label: 'Report Incident',
-      icon: Plus,
-      to: '/cases/create',
-      color: 'var(--cx-teal-700)',
-      description: 'Log exam or conduct infraction',
-      featured: true,
-    },
-    {
       label: 'HOD Verification',
       icon: FileCheck,
       to: '/hod/verification',

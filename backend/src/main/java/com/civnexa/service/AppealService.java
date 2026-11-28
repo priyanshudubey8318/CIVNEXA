@@ -96,8 +96,24 @@ public class AppealService {
         return AppealDTO.Response.fromEntity(saved);
     }
 
+    private boolean isStudentAppealOwner(AppealRecord appeal, User caller) {
+        if (appeal == null || caller == null) return false;
+        if (appeal.getAppellant() != null && appeal.getAppellant().getId().equals(caller.getId())) return true;
+        CaseRecord c = appeal.getCaseRecord();
+        if (c == null) return false;
+        boolean isStudent = c.getStudent() != null && c.getStudent().getId().equals(caller.getId());
+        boolean isReporter = c.getReporter() != null && c.getReporter().getId().equals(caller.getId());
+        return isStudent || isReporter;
+    }
+
     @Transactional(readOnly = true)
     public List<AppealDTO.Response> getAppeals(String caseIdentifier) {
+        return getAppeals(caseIdentifier, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AppealDTO.Response> getAppeals(String caseIdentifier, User caller) {
+        boolean isStudentCaller = caller != null && caller.getRole() == com.civnexa.entity.enums.RoleType.STUDENT;
         if (caseIdentifier != null && !caseIdentifier.isBlank()) {
             CaseRecord record = null;
             try {
@@ -108,12 +124,23 @@ public class AppealService {
                 record = caseRepository.findByCaseNumber(caseIdentifier.trim()).orElse(null);
             }
             if (record != null) {
+                if (isStudentCaller
+                        && (record.getStudent() == null || !record.getStudent().getId().equals(caller.getId()))
+                        && (record.getReporter() == null || !record.getReporter().getId().equals(caller.getId()))) {
+                    throw new ApiException("Access denied: you may only view appeals for your own cases", HttpStatus.FORBIDDEN);
+                }
                 return appealRepository.findByCaseRecord(record)
-                        .stream().map(AppealDTO.Response::fromEntity).collect(Collectors.toList());
+                        .stream()
+                        .filter(a -> !isStudentCaller || isStudentAppealOwner(a, caller))
+                        .map(AppealDTO.Response::fromEntity)
+                        .collect(Collectors.toList());
             }
         }
         return appealRepository.findAll()
-                .stream().map(AppealDTO.Response::fromEntity).collect(Collectors.toList());
+                .stream()
+                .filter(a -> !isStudentCaller || isStudentAppealOwner(a, caller))
+                .map(AppealDTO.Response::fromEntity)
+                .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
@@ -136,7 +163,16 @@ public class AppealService {
 
     @Transactional(readOnly = true)
     public AppealDTO.Response getAppealById(String identifier) {
+        return getAppealById(identifier, null);
+    }
+
+    @Transactional(readOnly = true)
+    public AppealDTO.Response getAppealById(String identifier, User caller) {
         AppealRecord record = resolveAppeal(identifier);
+        if (caller != null && caller.getRole() == com.civnexa.entity.enums.RoleType.STUDENT
+                && !isStudentAppealOwner(record, caller)) {
+            throw new ApiException("Access denied: you may only view your own appeals", HttpStatus.FORBIDDEN);
+        }
         return AppealDTO.Response.fromEntity(record);
     }
 

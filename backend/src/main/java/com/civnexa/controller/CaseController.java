@@ -98,8 +98,10 @@ public class CaseController {
     }
 
     @GetMapping("/stats")
-    public ResponseEntity<ApiResponse<CaseDTO.StatsResponse>> getStats() {
-        CaseDTO.StatsResponse stats = caseService.getStats();
+    public ResponseEntity<ApiResponse<CaseDTO.StatsResponse>> getStats(
+            @AuthenticationPrincipal CivnexaUserPrincipal principal) {
+        User caller = principal != null ? principal.getUser() : null;
+        CaseDTO.StatsResponse stats = caseService.getStats(caller);
         return ResponseEntity.ok(ApiResponse.ok(stats, "Case statistics retrieved"));
     }
 }
