@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ShieldCheck, UserPlus, AlertCircle, Info, ArrowLeft, Building2, Eye, EyeOff, Check } from 'lucide-react';
+import { ShieldCheck, UserPlus, AlertCircle, Info, ArrowLeft, Building2, Eye, EyeOff, Check, CheckCircle2 } from 'lucide-react';
 import { authService } from '../../services/authService';
 import { useToast } from '../../context/ToastContext';
 import { pageTransitionVariants } from '../../animations/motionVariants';
+import { SECURITY_QUESTIONS } from '../../constants/securityQuestions';
 
 export const RegisterPage = () => {
   const toast = useToast();
@@ -17,6 +18,9 @@ export const RegisterPage = () => {
   const [department, setDepartment] = useState('');
   const [departmentId, setDepartmentId] = useState(null);
   const [departmentsList, setDepartmentsList] = useState([]);
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [securityQuestion, setSecurityQuestion] = useState(SECURITY_QUESTIONS[0]);
+  const [securityAnswer, setSecurityAnswer] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -26,6 +30,7 @@ export const RegisterPage = () => {
   const [errorMessage, setErrorMessage] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [policyNotice, setPolicyNotice] = useState('');
+  const [registeredUser, setRegisteredUser] = useState(null);
 
   // Password requirements calculation
   const hasMinLength = password.length >= 8;
@@ -94,6 +99,15 @@ export const RegisterPage = () => {
     if (!departmentId && (!department || !department.trim())) {
       clientErrors.department = 'Academic department is required.';
     }
+    if (!dateOfBirth) {
+      clientErrors.dateOfBirth = 'Date of birth is required for account recovery.';
+    }
+    if (!securityQuestion || !securityQuestion.trim()) {
+      clientErrors.securityQuestion = 'Security question is required.';
+    }
+    if (!securityAnswer.trim()) {
+      clientErrors.securityAnswer = 'Security answer is required.';
+    }
     if (!password) {
       clientErrors.password = 'Password is required.';
     } else if (!hasMinLength) {
@@ -124,23 +138,23 @@ export const RegisterPage = () => {
         institutionalId: institutionalId.trim(),
         departmentId: departmentId || null,
         department: department.trim(),
+        dateOfBirth,
+        securityQuestion,
+        securityAnswer: securityAnswer.trim(),
         password,
         role: 'STUDENT',
       });
 
-      if (result.emailDeliveryStatus === 'FAILED') {
-        toast.warning(
-          result.emailDeliveryMessage || 'Registration recorded, but verification email could not be delivered to SMTP server.',
-          'Email Delivery Warning'
-        );
-        navigate(`/verify-email?email=${encodeURIComponent(email.trim())}&deliveryFailed=true&reason=${encodeURIComponent(result.emailDeliveryMessage || '')}`);
-      } else {
-        toast.success(
-          result.message || `Registration recorded (${result.status || 'PENDING_VERIFICATION'}). Please verify your institutional email with the 6-digit code.`,
-          'Verification Code Sent'
-        );
-        navigate(`/verify-email?email=${encodeURIComponent(email.trim())}`);
-      }
+      toast.success(
+        result.message || 'Registration submitted. Your account is now pending administrator approval.',
+        'Registration Submitted'
+      );
+      setRegisteredUser({
+        name: result.user?.name || [firstName.trim(), lastName.trim()].filter(Boolean).join(' '),
+        email: result.user?.email || email.trim(),
+        rollNumber: result.user?.rollNumber || institutionalId.trim(),
+        status: result.status || 'PENDING_APPROVAL',
+      });
     } catch (err) {
       if (err.isPolicyBlocked || (err.message && err.message.includes('disabled by institutional policy'))) {
         setPolicyNotice(err.message);
@@ -212,6 +226,23 @@ export const RegisterPage = () => {
         </div>
       )}
 
+      {registeredUser ? (
+        <div className="p-4 bg-light rounded-3 border text-center">
+          <CheckCircle2 size={36} className="text-success mx-auto mb-2" />
+          <h2 className="h5 fw-bold text-dark mb-1">Registration Submitted</h2>
+          <p className="small text-muted mb-3">
+            Your student account for <strong>{registeredUser.name}</strong> ({registeredUser.email}) has been created and is now{' '}
+            <span className="badge bg-warning text-dark">Pending Administrator Approval</span>.
+          </p>
+          <p className="small text-muted mb-3">
+            Once an institutional administrator approves your registration, you can sign in directly with your email and password.
+          </p>
+          <Link to="/login" className="cx-btn cx-btn-primary w-100 py-2.5 d-inline-flex align-items-center justify-content-center gap-1.5">
+            <ArrowLeft size={15} />
+            <span>Return to Sign In</span>
+          </Link>
+        </div>
+      ) : (
       <form onSubmit={handleSubmit} noValidate>
         {/* Name Fields */}
         <div className="row g-2 mb-3">
@@ -332,6 +363,78 @@ export const RegisterPage = () => {
           )}
         </div>
 
+        {/* Date of Birth & Security Question for Password Recovery */}
+        <div className="row g-2 mb-3">
+          <div className="col-12 col-sm-5">
+            <label htmlFor="reg-dob" className="cx-form-label">
+              Date of Birth <span className="text-danger">*</span>
+            </label>
+            <input
+              id="reg-dob"
+              type="date"
+              value={dateOfBirth}
+              onChange={(e) => {
+                setDateOfBirth(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, dateOfBirth: null }));
+              }}
+              className={`cx-input ${fieldErrors.dateOfBirth ? 'is-invalid border-danger' : ''}`}
+              disabled={isLoading}
+              required
+            />
+            {fieldErrors.dateOfBirth && (
+              <div className="text-danger small mt-1">{fieldErrors.dateOfBirth}</div>
+            )}
+          </div>
+
+          <div className="col-12 col-sm-7">
+            <label htmlFor="reg-security-question" className="cx-form-label">
+              Security Question <span className="text-danger">*</span>
+            </label>
+            <select
+              id="reg-security-question"
+              value={securityQuestion}
+              onChange={(e) => {
+                setSecurityQuestion(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, securityQuestion: null }));
+              }}
+              className={`cx-input ${fieldErrors.securityQuestion ? 'is-invalid border-danger' : ''}`}
+              disabled={isLoading}
+              required
+            >
+              {SECURITY_QUESTIONS.map((q) => (
+                <option key={q} value={q}>
+                  {q}
+                </option>
+              ))}
+            </select>
+            {fieldErrors.securityQuestion && (
+              <div className="text-danger small mt-1">{fieldErrors.securityQuestion}</div>
+            )}
+          </div>
+        </div>
+
+        <div className="mb-3">
+          <label htmlFor="reg-security-answer" className="cx-form-label">
+            Security Answer <span className="text-danger">*</span>
+          </label>
+          <input
+            id="reg-security-answer"
+            type="text"
+            value={securityAnswer}
+            onChange={(e) => {
+              setSecurityAnswer(e.target.value);
+              setFieldErrors((prev) => ({ ...prev, securityAnswer: null }));
+            }}
+            placeholder="Used to verify your identity if you forget your password"
+            className={`cx-input ${fieldErrors.securityAnswer ? 'is-invalid border-danger' : ''}`}
+            disabled={isLoading}
+            required
+          />
+          {fieldErrors.securityAnswer && (
+            <div className="text-danger small mt-1">{fieldErrors.securityAnswer}</div>
+          )}
+        </div>
+
         {/* Password Fields */}
         <div className="row g-2 mb-2">
           <div className="col-12 col-sm-6 mb-2">
@@ -448,6 +551,7 @@ export const RegisterPage = () => {
           )}
         </button>
       </form>
+      )}
 
       <div className="mt-4 pt-3 border-top text-center text-muted" style={{ fontSize: '0.8rem' }}>
         <Link to="/login" className="text-decoration-none fw-semibold text-primary hover-underline d-inline-flex align-items-center gap-1">

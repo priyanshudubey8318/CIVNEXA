@@ -5,8 +5,8 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from '../context/AuthContext';
 import { ToastProvider } from '../context/ToastContext';
 import LoginPage from '../pages/auth/LoginPage';
+import RegisterPage from '../pages/auth/RegisterPage';
 import ForgotPasswordPage from '../pages/auth/ForgotPasswordPage';
-import ResetPasswordPage from '../pages/auth/ResetPasswordPage';
 import AppRoutes from '../routes/AppRoutes';
 import authService from '../services/authService';
 
@@ -109,42 +109,108 @@ describe('CIVNEXA Authentication Flows & Component Tests', () => {
     }, { timeout: 4000 });
   });
 
-  it('renders and processes forgot password request with recovery note', async () => {
+  it('renders and processes 2-step DOB and Security Question password recovery', async () => {
+    const recoverySpy = vi.spyOn(authService, 'getRecoveryQuestion').mockResolvedValueOnce({
+      email: 'student@civnexa.edu',
+      securityQuestion: 'What city were you born in?',
+    });
+    const resetSpy = vi.spyOn(authService, 'resetPassword').mockResolvedValueOnce({
+      success: true,
+      message: 'Password updated successfully.',
+    });
+
     renderWithProviders(<ForgotPasswordPage />, '/forgot-password');
 
     expect(screen.getByText('Password Recovery')).toBeDefined();
-    const emailInput = screen.getByLabelText(/Institutional Email Address/i);
-    const submitBtn = screen.getByRole('button', { name: /Send Recovery Link/i });
+    fireEvent.change(screen.getByLabelText(/Institutional Email Address/i), {
+      target: { value: 'student@civnexa.edu' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Continue to Security Verification/i }));
 
-    fireEvent.change(emailInput, { target: { value: 'student@civnexa.edu' } });
-    fireEvent.click(submitBtn);
+    expect(await screen.findByText('What city were you born in?')).toBeDefined();
+    expect(recoverySpy).toHaveBeenCalledWith('student@civnexa.edu');
 
-    expect(await screen.findByText('Recovery Request Processed', {}, { timeout: 4000 })).toBeDefined();
-    expect(screen.getByText('Proceed to Password Reset Demo')).toBeDefined();
+    fireEvent.change(screen.getByLabelText(/Date of Birth/i), { target: { value: '2003-05-14' } });
+    fireEvent.change(screen.getByLabelText(/Your Security Answer/i), { target: { value: 'Jaipur' } });
+    fireEvent.change(screen.getByLabelText(/^New Password/i), { target: { value: 'ValidPass@2026' } });
+    fireEvent.change(screen.getByLabelText(/Confirm New Password/i), { target: { value: 'ValidPass@2026' } });
+    fireEvent.click(screen.getByRole('button', { name: /Reset Password/i }));
+
+    expect(await screen.findByText('Password Reset Successful')).toBeDefined();
+    expect(resetSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: 'student@civnexa.edu',
+        dateOfBirth: '2003-05-14',
+        securityAnswer: 'Jaipur',
+        newPassword: 'ValidPass@2026',
+      })
+    );
   });
 
-  it('enforces password reset complexity checklist and matching validation', async () => {
-    renderWithProviders(<ResetPasswordPage />, '/reset-password');
+  it('validates password matching in ForgotPasswordPage step 2', async () => {
+    vi.spyOn(authService, 'getRecoveryQuestion').mockResolvedValueOnce({
+      email: 'student@civnexa.edu',
+      securityQuestion: 'What was your first pet\'s name?',
+    });
 
-    expect(screen.getByText('Reset Password')).toBeDefined();
-    expect(screen.getByText('Password Requirements:')).toBeDefined();
+    renderWithProviders(<ForgotPasswordPage />, '/forgot-password');
+    fireEvent.change(screen.getByLabelText(/Institutional Email Address/i), {
+      target: { value: 'student@civnexa.edu' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Continue to Security Verification/i }));
 
-    const newPassInput = screen.getByLabelText(/^New Password \*/i);
-    const confirmPassInput = screen.getByLabelText(/Confirm New Password \*/i);
-    const submitBtn = screen.getByRole('button', { name: /Reset & Update Password/i });
+    expect(await screen.findByText(/first pet/i)).toBeDefined();
 
-    // Submit button should initially be disabled because requirements aren't met
-    expect(submitBtn.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(screen.getByLabelText(/Date of Birth/i), { target: { value: '2003-05-14' } });
+    fireEvent.change(screen.getByLabelText(/Your Security Answer/i), { target: { value: 'Bruno' } });
+    fireEvent.change(screen.getByLabelText(/^New Password/i), { target: { value: 'ValidPass@2026' } });
+    fireEvent.change(screen.getByLabelText(/Confirm New Password/i), { target: { value: 'Mismatch@2026' } });
+    fireEvent.click(screen.getByRole('button', { name: /Reset Password/i }));
 
-    // Enter matching valid password meeting all 3 criteria: 8+ chars, number, uppercase
-    fireEvent.change(newPassInput, { target: { value: 'ValidPass@2026' } });
-    fireEvent.change(confirmPassInput, { target: { value: 'ValidPass@2026' } });
+    expect(await screen.findByText(/do not match/i)).toBeDefined();
+  });
 
-    // Submit button should now be enabled
-    expect(submitBtn.hasAttribute('disabled')).toBe(false);
+  it('submits student registration with DOB and security question and shows Pending Approval confirmation', async () => {
+    vi.spyOn(authService, 'getDepartments').mockResolvedValue([
+      { id: 1, code: 'CSE', name: 'Computer Science & Engineering' },
+    ]);
+    const registerSpy = vi.spyOn(authService, 'register').mockResolvedValue({
+      id: 42,
+      name: 'Neha Verma',
+      email: 'neha.verma@civnexa.edu',
+      role: 'STUDENT',
+      status: 'PENDING_APPROVAL',
+    });
 
-    fireEvent.click(submitBtn);
-    expect(await screen.findByText('Password Successfully Reset')).toBeDefined();
+    renderWithProviders(<RegisterPage />, '/register');
+    expect(await screen.findByRole('option', { name: /Computer Science & Engineering/i })).toBeDefined();
+
+    fireEvent.change(screen.getByLabelText(/First Name/i), { target: { value: 'Neha' } });
+    fireEvent.change(screen.getByLabelText(/Last Name/i), { target: { value: 'Verma' } });
+    fireEvent.change(screen.getByLabelText(/Official University Email/i), { target: { value: 'neha.verma@civnexa.edu' } });
+    fireEvent.change(screen.getByLabelText(/Institutional Roll \/ Registration No\./i), { target: { value: '22CSE099' } });
+    fireEvent.change(screen.getByLabelText(/Date of Birth/i), { target: { value: '2003-08-22' } });
+    fireEvent.change(screen.getByLabelText(/Security Question/i), {
+      target: { value: 'What city were you born in?' },
+    });
+    fireEvent.change(screen.getByLabelText(/Security Answer/i), { target: { value: 'Jaipur' } });
+    fireEvent.change(screen.getByLabelText(/^Password/i), { target: { value: 'StrongPass@2026' } });
+    fireEvent.change(screen.getByLabelText(/^Confirm Password/i), { target: { value: 'StrongPass@2026' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Submit Registration/i }));
+
+    await waitFor(() => {
+      expect(registerSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: 'neha.verma@civnexa.edu',
+          dateOfBirth: '2003-08-22',
+          securityQuestion: 'What city were you born in?',
+          securityAnswer: 'Jaipur',
+        })
+      );
+    });
+
+    expect((await screen.findAllByText(/pending administrator approval/i)).length).toBeGreaterThan(0);
   });
 
   it('clears session and returns to public landing page upon logout', async () => {

@@ -43,6 +43,8 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.Year;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
@@ -238,13 +240,28 @@ public class AuthService {
                     HttpStatus.BAD_REQUEST);
         }
 
-        // 7. Hash password using configured BCryptPasswordEncoder (safe: length verified <= 72 bytes)
-        String passwordHash = passwordEncoder.encode(request.getPassword());
+        // 7. Validate Date of Birth and Security Question/Answer for OTP-free password recovery
+        if (request.getDateOfBirth() == null) {
+            throw new ApiException("Date of birth is required", HttpStatus.BAD_REQUEST);
+        }
+        if (!request.getDateOfBirth().isBefore(java.time.LocalDate.now())) {
+            throw new ApiException("Date of birth must be in the past", HttpStatus.BAD_REQUEST);
+        }
+        if (request.getSecurityQuestion() == null || request.getSecurityQuestion().trim().isEmpty()) {
+            throw new ApiException("Security question is required", HttpStatus.BAD_REQUEST);
+        }
+        if (request.getSecurityAnswer() == null || request.getSecurityAnswer().trim().isEmpty()) {
+            throw new ApiException("Security answer is required", HttpStatus.BAD_REQUEST);
+        }
 
-        // 8. Generate unique user reference with bounded pre-persistence collision retries
+        // 8. Hash password and normalized security answer using BCryptPasswordEncoder
+        String passwordHash = passwordEncoder.encode(request.getPassword());
+        String securityAnswerHash = passwordEncoder.encode(request.getSecurityAnswer().trim().toLowerCase());
+
+        // 9. Generate unique user reference with bounded pre-persistence collision retries
         String userReference = generateUniqueUserReference("STU");
 
-        // 9. Construct User entity template with default PENDING_VERIFICATION status
+        // 10. Construct User entity directly in PENDING_APPROVAL status (no email OTP required)
         User user = new User();
         user.setUserReference(userReference);
         user.setName(request.getName().trim());
@@ -252,19 +269,22 @@ public class AuthService {
         user.setPasswordHash(passwordHash);
         user.setRole(RoleType.STUDENT);
         user.setDepartment(department);
-        user.setStatus(STATUS_PENDING_VERIFICATION);
+        user.setStatus(STATUS_PENDING_APPROVAL);
+        user.setDateOfBirth(request.getDateOfBirth());
+        user.setSecurityQuestion(request.getSecurityQuestion().trim());
+        user.setSecurityAnswerHash(securityAnswerHash);
         user.setRollNumber(rollNumber);
         user.setEnrollmentNumber(request.getEnrollmentNumber() != null ? request.getEnrollmentNumber().trim() : null);
         user.setCourse(request.getCourse() != null ? request.getCourse().trim() : null);
         user.setSemester(request.getSemester() != null ? request.getSemester().trim() : null);
         user.setSection(request.getSection() != null ? request.getSection().trim() : null);
 
-        // 10. Persist entity, disambiguating any concurrent constraint collisions
+        // 11. Persist entity, disambiguating any concurrent constraint collisions
         User savedUser;
         try {
             savedUser = userRepository.saveAndFlush(user);
             log.info("Student registered successfully with status {}: userRef={}, email={}",
-                    STATUS_PENDING_VERIFICATION, userReference, maskEmail(normalizedEmail));
+                    STATUS_PENDING_APPROVAL, userReference, maskEmail(normalizedEmail));
         } catch (DataIntegrityViolationException ex) {
             String msg = (ex.getMessage() + (ex.getCause() != null ? " " + ex.getCause().getMessage() : "")).toLowerCase();
             log.warn("Database constraint collision during registration for email={}: {}", maskEmail(normalizedEmail), msg);
@@ -279,18 +299,12 @@ public class AuthService {
             throw new ApiException("A registration conflict occurred with existing user records", HttpStatus.CONFLICT);
         }
 
-        // 11. Create and dispatch 6-digit email OTP verification challenge
-        EmailDeliveryResult deliveryResult = dispatchNewVerificationOtp(normalizedEmail);
-
         if (auditService != null) {
             auditService.recordEvent("USER_REGISTER", "USER", userReference, null,
-                    "Student self-registered with pending verification (email delivery: " + deliveryResult.getStatus() + ")");
+                    "Student self-registered with status PENDING_APPROVAL");
         }
 
-        UserResponse userResponse = UserResponse.fromEntity(savedUser);
-        userResponse.setEmailDeliveryStatus(deliveryResult.getStatus());
-        userResponse.setEmailDeliveryMessage(deliveryResult.getMessage());
-        return userResponse;
+        return UserResponse.fromEntity(savedUser);
     }
 
     /**
@@ -830,67 +844,54 @@ public class AuthService {
      *
      * @param request The forgot password payload
      */
-    @Transactional
-    public void requestPasswordReset(ForgotPasswordRequest request) {
-        if (request == null || request.getEmail() == null || request.getEmail().trim().isEmpty()) {
+    /**
+     * Retrieves the user's configured security question for DOB + Security Question password recovery.
+     *
+     * @param email Institutional email address
+     * @return Map containing normalized email and securityQuestion
+     */
+    @Transactional(readOnly = true)
+    public Map<String, String> getRecoveryQuestion(String email) {
+        if (email == null || email.trim().isEmpty()) {
             throw new ApiException("Email is required", HttpStatus.BAD_REQUEST);
         }
 
-        String normalizedEmail = request.getEmail().trim().toLowerCase();
-        Optional<User> userOpt = userRepository.findByEmailIgnoreCase(normalizedEmail);
-        if (userOpt.isEmpty()) {
-            log.info("Password reset requested for unlisted email={}", maskEmail(normalizedEmail));
-            return;
-        }
+        String normalizedEmail = email.trim().toLowerCase();
+        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+                .orElseThrow(() -> new ApiException("No institutional account found with this email address", HttpStatus.NOT_FOUND));
 
-        User user = userOpt.get();
         if (STATUS_SUSPENDED.equalsIgnoreCase(user.getStatus()) || STATUS_INACTIVE.equalsIgnoreCase(user.getStatus())) {
             throw new ApiException("Account is inactive or suspended. Please contact institutional administration.", HttpStatus.FORBIDDEN);
         }
 
-        if (emailVerificationRepository != null) {
-            Optional<EmailVerification> latestOpt = emailVerificationRepository.findTopByEmailOrderByCreatedAtDescIdDesc(normalizedEmail);
-            if (latestOpt.isPresent()) {
-                EmailVerification latest = latestOpt.get();
-                if (Instant.now().isBefore(latest.getResendAvailableAt())) {
-                    long secondsLeft = Duration.between(Instant.now(), latest.getResendAvailableAt()).getSeconds() + 1;
-                    throw new ApiException("Please wait " + secondsLeft + " seconds before requesting a new password reset code",
-                            HttpStatus.TOO_MANY_REQUESTS);
-                }
-            }
+        if (user.getDateOfBirth() == null
+                || user.getSecurityQuestion() == null || user.getSecurityQuestion().trim().isEmpty()
+                || user.getSecurityAnswerHash() == null || user.getSecurityAnswerHash().trim().isEmpty()) {
+            throw new ApiException("Password recovery is not configured for this account. Please contact institutional administration.",
+                    HttpStatus.BAD_REQUEST);
         }
 
-        String otp = generateOtp();
-        String otpHash = computeOtpHmac(otp, normalizedEmail);
-
-        Instant expiresAt = Instant.now().plus(10, ChronoUnit.MINUTES);
-        Instant resendAvailableAt = Instant.now().plus(60, ChronoUnit.SECONDS);
-
-        if (emailVerificationRepository != null) {
-            EmailVerification verification = new EmailVerification(normalizedEmail, otpHash, expiresAt, resendAvailableAt);
-            emailVerificationRepository.saveAndFlush(verification);
-        }
-
-        if (emailService != null) {
-            EmailDeliveryResult deliveryResult = emailService.sendPasswordResetOtp(normalizedEmail, otp);
-            if (!deliveryResult.isDelivered() && deliveryResult.isMailEnabled()) {
-                throw new ApiException("Failed to dispatch password reset email: " + deliveryResult.getMessage()
-                        + ". Please ensure SMTP server is running or check configuration.", HttpStatus.SERVICE_UNAVAILABLE);
-            }
-        }
-
-        if (auditService != null) {
-            auditService.recordEvent("PASSWORD_RESET_REQUESTED", "USER", user.getUserReference(), user,
-                    "Password reset OTP challenge dispatched to verified email");
-        }
-
-        log.info("Password reset challenge dispatched to email={}", maskEmail(normalizedEmail));
+        Map<String, String> resp = new LinkedHashMap<>();
+        resp.put("email", user.getEmail());
+        resp.put("securityQuestion", user.getSecurityQuestion());
+        return resp;
     }
 
     /**
-     * Resets the user's password using the verified 6-digit OTP code.
+     * Initiates password recovery by verifying recovery setup (OTP-free).
+     */
+    @Transactional(readOnly = true)
+    public Map<String, String> requestPasswordReset(ForgotPasswordRequest request) {
+        if (request == null || request.getEmail() == null || request.getEmail().trim().isEmpty()) {
+            throw new ApiException("Email is required", HttpStatus.BAD_REQUEST);
+        }
+        return getRecoveryQuestion(request.getEmail());
+    }
+
+    /**
+     * Resets the user's password using Email + Date of Birth + Security Question Answer (no OTP required).
      *
-     * @param request Password reset payload containing email, OTP, newPassword, confirmPassword
+     * @param request Password reset payload containing email, dateOfBirth, securityAnswer, newPassword
      * @return UserResponse of updated user
      */
     @Transactional
@@ -901,75 +902,44 @@ public class AuthService {
         if (request.getEmail() == null || request.getEmail().trim().isEmpty()) {
             throw new ApiException("Email is required", HttpStatus.BAD_REQUEST);
         }
-        if (request.getOtp() == null || !request.getOtp().trim().matches("^[0-9]{6}$")) {
-            throw new ApiException("Verification code must be exactly 6 numeric digits", HttpStatus.BAD_REQUEST);
+        if (request.getDateOfBirth() == null) {
+            throw new ApiException("Date of birth is required", HttpStatus.BAD_REQUEST);
+        }
+        if (request.getSecurityAnswer() == null || request.getSecurityAnswer().trim().isEmpty()) {
+            throw new ApiException("Security answer is required", HttpStatus.BAD_REQUEST);
         }
         if (request.getNewPassword() == null || request.getNewPassword().isEmpty()) {
             throw new ApiException("New password is required", HttpStatus.BAD_REQUEST);
         }
-        if (request.getConfirmPassword() == null || request.getConfirmPassword().isEmpty()) {
-            throw new ApiException("Password confirmation is required", HttpStatus.BAD_REQUEST);
-        }
-        if (!request.getNewPassword().equals(request.getConfirmPassword())) {
+        if (request.getConfirmPassword() != null && !request.getConfirmPassword().isBlank()
+                && !request.getNewPassword().equals(request.getConfirmPassword())) {
             throw new ApiException("New password and confirmation password do not match", HttpStatus.BAD_REQUEST);
         }
 
         String normalizedEmail = request.getEmail().trim().toLowerCase();
         User user = userRepository.findByEmailIgnoreCaseWithDepartment(normalizedEmail)
                 .or(() -> userRepository.findByEmailIgnoreCase(normalizedEmail))
-                .orElseThrow(() -> new ApiException("No account found with this email address", HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> new ApiException("No institutional account found with this email address", HttpStatus.NOT_FOUND));
 
         if (STATUS_SUSPENDED.equalsIgnoreCase(user.getStatus()) || STATUS_INACTIVE.equalsIgnoreCase(user.getStatus())) {
             throw new ApiException("Account is inactive or suspended. Please contact institutional administration.", HttpStatus.FORBIDDEN);
         }
 
-        if (emailVerificationRepository == null) {
-            PasswordValidator.validate(request.getNewPassword());
-            user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
-            user.setPasswordChangeRequired(false);
-            user = userRepository.saveAndFlush(user);
-            return UserResponse.fromEntity(user);
+        if (user.getDateOfBirth() == null || user.getSecurityAnswerHash() == null) {
+            throw new ApiException("Password recovery is not configured for this account. Please contact institutional administration.",
+                    HttpStatus.BAD_REQUEST);
         }
 
-        EmailVerification verification = emailVerificationRepository.findTopByEmailOrderByCreatedAtDescIdDesc(normalizedEmail)
-                .orElseThrow(() -> new ApiException("No active password reset request found for this email. Please request a new code.",
-                        HttpStatus.BAD_REQUEST));
+        boolean dobMatches = request.getDateOfBirth().equals(user.getDateOfBirth());
+        String normalizedAnswer = request.getSecurityAnswer().trim().toLowerCase();
+        boolean answerMatches = passwordEncoder.matches(normalizedAnswer, user.getSecurityAnswerHash());
 
-        if (verification.getVerifiedAt() != null) {
-            throw new ApiException("This password reset code has already been used", HttpStatus.CONFLICT);
-        }
-
-        if (Instant.now().isAfter(verification.getExpiresAt())) {
-            throw new ApiException("Password reset code has expired. Please request a new code.", HttpStatus.BAD_REQUEST);
-        }
-
-        if (verification.getAttempts() >= verification.getMaxAttempts()) {
-            throw new ApiException("Maximum verification attempts exceeded. Please request a new reset code.",
-                    HttpStatus.TOO_MANY_REQUESTS);
-        }
-
-        verification.setAttempts(verification.getAttempts() + 1);
-        emailVerificationRepository.saveAndFlush(verification);
-
-        String computedHash = computeOtpHmac(request.getOtp().trim(), normalizedEmail);
-        boolean matches = MessageDigest.isEqual(
-                computedHash.getBytes(StandardCharsets.UTF_8),
-                verification.getOtpHash().getBytes(StandardCharsets.UTF_8)
-        );
-
-        if (!matches) {
-            int remaining = verification.getMaxAttempts() - verification.getAttempts();
-            if (remaining <= 0) {
-                throw new ApiException("Invalid verification code. Maximum attempts reached. Please request a new code.",
-                        HttpStatus.BAD_REQUEST);
-            }
-            throw new ApiException("Invalid verification code. " + remaining + " attempts remaining.", HttpStatus.BAD_REQUEST);
+        if (!dobMatches || !answerMatches) {
+            log.warn("Password recovery verification failed for email={}", maskEmail(normalizedEmail));
+            throw new ApiException("Date of birth or security answer does not match our records.", HttpStatus.BAD_REQUEST);
         }
 
         PasswordValidator.validate(request.getNewPassword());
-
-        verification.setVerifiedAt(Instant.now());
-        emailVerificationRepository.saveAndFlush(verification);
 
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         user.setPasswordChangeRequired(false);
@@ -977,7 +947,7 @@ public class AuthService {
 
         if (auditService != null) {
             auditService.recordEvent("PASSWORD_RESET_COMPLETED", "USER", savedUser.getUserReference(), savedUser,
-                    "Password reset completed successfully via verified OTP challenge");
+                    "Password reset completed via Date of Birth and Security Question verification");
         }
 
         log.info("Password successfully reset for userRef={}, email={}", savedUser.getUserReference(), maskEmail(normalizedEmail));
@@ -1077,11 +1047,24 @@ public class AuthService {
         user.setSemester(request.getSemester() != null ? request.getSemester().trim() : null);
         user.setSection(request.getSection() != null ? request.getSection().trim() : null);
         user.setPasswordChangeRequired(false);
+        if (request.getDateOfBirth() != null) {
+            user.setDateOfBirth(request.getDateOfBirth());
+        }
+        if (request.getSecurityQuestion() != null && !request.getSecurityQuestion().trim().isEmpty()) {
+            user.setSecurityQuestion(request.getSecurityQuestion().trim());
+        }
+        if (request.getSecurityAnswer() != null && !request.getSecurityAnswer().trim().isEmpty()) {
+            user.setSecurityAnswerHash(passwordEncoder.encode(request.getSecurityAnswer().trim().toLowerCase()));
+        }
 
         User savedUser = userRepository.saveAndFlush(user);
 
         if (emailService != null) {
-            emailService.sendCredentialsNotification(savedUser.getEmail(), savedUser.getName(), role.name(), password);
+            try {
+                emailService.sendCredentialsNotification(savedUser.getEmail(), savedUser.getName(), role.name(), password);
+            } catch (Exception ex) {
+                log.warn("Optional credentials email dispatch failed for {}: {}", maskEmail(normalizedEmail), ex.getMessage());
+            }
         }
 
         if (auditService != null) {

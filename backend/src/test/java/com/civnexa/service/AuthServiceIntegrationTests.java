@@ -79,7 +79,7 @@ public class AuthServiceIntegrationTests {
     }
 
     @Test
-    @DisplayName("Successful student registration creates account with PENDING_VERIFICATION status")
+    @DisplayName("Successful student registration creates account with PENDING_APPROVAL status")
     void testSuccessfulStudentRegistrationCreatesPendingVerificationAccount() {
         RegisterRequest request = new RegisterRequest("Alice Smith", "alice.smith@institution.edu", "AlicePass@2026!");
         request.setRollNumber("2026-CS-001");
@@ -88,6 +88,9 @@ public class AuthServiceIntegrationTests {
         request.setCourse("B.Tech CSE");
         request.setSemester("Semester 1");
         request.setSection("A");
+        request.setDateOfBirth(java.time.LocalDate.of(2003, 5, 14));
+        request.setSecurityQuestion("What city were you born in?");
+        request.setSecurityAnswer("Bengaluru");
 
         UserResponse response = authService.registerStudent(request);
 
@@ -98,7 +101,7 @@ public class AuthServiceIntegrationTests {
         assertEquals("Alice Smith", response.getName());
         assertEquals("alice.smith@institution.edu", response.getEmail());
         assertEquals(RoleType.STUDENT, response.getRole());
-        assertEquals("PENDING_VERIFICATION", response.getStatus());
+        assertEquals("PENDING_APPROVAL", response.getStatus());
         assertEquals(savedDepartment.getId(), response.getDepartmentId());
         assertEquals("CSE", response.getDepartmentCode());
         assertEquals("2026-CS-001", response.getRollNumber());
@@ -109,19 +112,22 @@ public class AuthServiceIntegrationTests {
         assertTrue(persisted.isPresent());
         User user = persisted.get();
         assertEquals(RoleType.STUDENT, user.getRole());
-        assertEquals("PENDING_VERIFICATION", user.getStatus());
+        assertEquals("PENDING_APPROVAL", user.getStatus());
         assertTrue(passwordEncoder.matches("AlicePass@2026!", user.getPasswordHash()));
         assertFalse(user.getPasswordHash().contains("AlicePass@2026!"));
     }
 
     @Test
-    @DisplayName("Newly self-registered student with PENDING_VERIFICATION cannot log in (401 generic error)")
+    @DisplayName("Newly self-registered student with PENDING_APPROVAL cannot log in (401 generic error)")
     void testPendingVerificationAccountsCannotLogin() {
         RegisterRequest regReq = new RegisterRequest("Pending User", "pending@institution.edu", "PendingPass@2026!");
         regReq.setDepartmentId(savedDepartment.getId());
         regReq.setRollNumber("ROLL-PEND-01");
+        regReq.setDateOfBirth(java.time.LocalDate.of(2003, 5, 14));
+        regReq.setSecurityQuestion("What city were you born in?");
+        regReq.setSecurityAnswer("Bengaluru");
         UserResponse response = authService.registerStudent(regReq);
-        assertEquals("PENDING_VERIFICATION", response.getStatus());
+        assertEquals("PENDING_APPROVAL", response.getStatus());
 
         LoginRequest loginReq = new LoginRequest("pending@institution.edu", "PendingPass@2026!");
         ApiException ex = assertThrows(ApiException.class, () -> authService.verifyCredentials(loginReq));
@@ -199,11 +205,17 @@ public class AuthServiceIntegrationTests {
         RegisterRequest req1 = new RegisterRequest("Bob Jones", "bob.jones@institution.edu", "BobPass@2026!");
         req1.setDepartmentId(savedDepartment.getId());
         req1.setRollNumber("ROLL-BOB-01");
+        req1.setDateOfBirth(java.time.LocalDate.of(2003, 5, 14));
+        req1.setSecurityQuestion("What city were you born in?");
+        req1.setSecurityAnswer("Bengaluru");
         authService.registerStudent(req1);
 
         RegisterRequest req2 = new RegisterRequest("Bob Duplicate", "BOB.JONES@INSTITUTION.EDU", "AnotherPass@2026!");
         req2.setDepartmentId(savedDepartment.getId());
         req2.setRollNumber("ROLL-BOB-02");
+        req2.setDateOfBirth(java.time.LocalDate.of(2003, 5, 14));
+        req2.setSecurityQuestion("What city were you born in?");
+        req2.setSecurityAnswer("Bengaluru");
         ApiException ex = assertThrows(ApiException.class, () -> authService.registerStudent(req2));
 
         assertEquals(HttpStatus.CONFLICT, ex.getStatus());
@@ -216,11 +228,17 @@ public class AuthServiceIntegrationTests {
         RegisterRequest req1 = new RegisterRequest("Student One", "stu1@institution.edu", "Password@123!");
         req1.setDepartmentId(savedDepartment.getId());
         req1.setRollNumber("ROLL-2026-99");
+        req1.setDateOfBirth(java.time.LocalDate.of(2003, 5, 14));
+        req1.setSecurityQuestion("What city were you born in?");
+        req1.setSecurityAnswer("Bengaluru");
         authService.registerStudent(req1);
 
         RegisterRequest req2 = new RegisterRequest("Student Two", "stu2@institution.edu", "Password@123!");
         req2.setDepartmentId(savedDepartment.getId());
         req2.setRollNumber("ROLL-2026-99");
+        req2.setDateOfBirth(java.time.LocalDate.of(2003, 5, 14));
+        req2.setSecurityQuestion("What city were you born in?");
+        req2.setSecurityAnswer("Bengaluru");
 
         ApiException ex = assertThrows(ApiException.class, () -> authService.registerStudent(req2));
         assertEquals(HttpStatus.CONFLICT, ex.getStatus());
@@ -349,6 +367,9 @@ public class AuthServiceIntegrationTests {
         RegisterRequest regReq = new RegisterRequest("Helen Keller", "helen.k@institution.edu", "HelenPass@2026!");
         regReq.setDepartmentId(savedDepartment.getId());
         regReq.setRollNumber("ROLL-HELEN-01");
+        regReq.setDateOfBirth(java.time.LocalDate.of(2003, 5, 14));
+        regReq.setSecurityQuestion("What city were you born in?");
+        regReq.setSecurityAnswer("Bengaluru");
         UserResponse response = authService.registerStudent(regReq);
 
         // Confirm toString on requests protect plaintext passwords
@@ -369,12 +390,21 @@ public class AuthServiceIntegrationTests {
         RegisterRequest r1 = new RegisterRequest("User A", "userA@institution.edu", "ValidPass@1!");
         r1.setDepartmentId(savedDepartment.getId());
         r1.setRollNumber("ROLL-UA-01");
+        r1.setDateOfBirth(java.time.LocalDate.of(2003, 5, 14));
+        r1.setSecurityQuestion("What city were you born in?");
+        r1.setSecurityAnswer("Bengaluru");
         RegisterRequest r2 = new RegisterRequest("User B", "userB@institution.edu", "ValidPass@1!");
         r2.setDepartmentId(savedDepartment.getId());
         r2.setRollNumber("ROLL-UB-01");
+        r2.setDateOfBirth(java.time.LocalDate.of(2003, 5, 14));
+        r2.setSecurityQuestion("What city were you born in?");
+        r2.setSecurityAnswer("Bengaluru");
         RegisterRequest r3 = new RegisterRequest("User C", "userC@institution.edu", "ValidPass@1!");
         r3.setDepartmentId(savedDepartment.getId());
         r3.setRollNumber("ROLL-UC-01");
+        r3.setDateOfBirth(java.time.LocalDate.of(2003, 5, 14));
+        r3.setSecurityQuestion("What city were you born in?");
+        r3.setSecurityAnswer("Bengaluru");
 
         UserResponse u1 = authService.registerStudent(r1);
         UserResponse u2 = authService.registerStudent(r2);
@@ -462,6 +492,9 @@ public class AuthServiceIntegrationTests {
         RegisterRequest req = new RegisterRequest("New Colliding Student", "new.collide@institution.edu", "ValidPass@2026!");
         req.setDepartmentId(savedDepartment.getId());
         req.setRollNumber("ROLL-COLLIDE-99");
+        req.setDateOfBirth(java.time.LocalDate.of(2003, 5, 14));
+        req.setSecurityQuestion("What city were you born in?");
+        req.setSecurityAnswer("Bengaluru");
 
         ApiException ex = assertThrows(ApiException.class, () -> collidingService.registerStudent(req));
         assertEquals(HttpStatus.CONFLICT, ex.getStatus());
@@ -469,17 +502,17 @@ public class AuthServiceIntegrationTests {
     }
 
     @Test
-    @DisplayName("User entity and database schema default status is fail-safe PENDING_VERIFICATION")
+    @DisplayName("User entity and database schema default status is fail-safe PENDING_APPROVAL")
     void testFailSafeDefaultAccountStatus() {
         User defaultUser = new User();
-        assertEquals("PENDING_VERIFICATION", defaultUser.getStatus());
+        assertEquals("PENDING_APPROVAL", defaultUser.getStatus());
 
         User paramUser = new User("STU-2026-DEF01", "Default User", "default.status@institution.edu", passwordEncoder.encode("Pass@2026!1"), RoleType.STUDENT);
-        assertEquals("PENDING_VERIFICATION", paramUser.getStatus());
+        assertEquals("PENDING_APPROVAL", paramUser.getStatus());
 
         paramUser.setDepartment(savedDepartment);
         User saved = userRepository.saveAndFlush(paramUser);
-        assertEquals("PENDING_VERIFICATION", saved.getStatus());
+        assertEquals("PENDING_APPROVAL", saved.getStatus());
     }
 
     @Test
@@ -539,6 +572,9 @@ public class AuthServiceIntegrationTests {
         RegisterRequest req = new RegisterRequest("Dept Resolution Student", "dept.resolve@institution.edu", "ValidPass2026!");
         req.setDepartment(savedDepartment.getName());
         req.setRollNumber("ROLL-DEPT-99");
+        req.setDateOfBirth(java.time.LocalDate.of(2003, 5, 14));
+        req.setSecurityQuestion("What city were you born in?");
+        req.setSecurityAnswer("Bengaluru");
 
         UserResponse res = authService.registerStudent(req);
         assertNotNull(res);

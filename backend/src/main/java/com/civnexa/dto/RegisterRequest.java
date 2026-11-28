@@ -4,6 +4,7 @@ import com.civnexa.entity.enums.RoleType;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 
 public class RegisterRequest {
 
@@ -52,6 +53,14 @@ public class RegisterRequest {
 
     @Size(max = 10, message = "Section cannot exceed 10 characters")
     private String section;
+
+    private LocalDate dateOfBirth;
+
+    @Size(max = 255, message = "Security question cannot exceed 255 characters")
+    private String securityQuestion;
+
+    @Size(max = 255, message = "Security answer cannot exceed 255 characters")
+    private String securityAnswer;
 
     public RegisterRequest() {
     }
@@ -216,6 +225,30 @@ public class RegisterRequest {
 
     public void setSection(String section) {
         this.section = section;
+    }
+
+    public LocalDate getDateOfBirth() {
+        return dateOfBirth;
+    }
+
+    public void setDateOfBirth(LocalDate dateOfBirth) {
+        this.dateOfBirth = dateOfBirth;
+    }
+
+    public String getSecurityQuestion() {
+        return securityQuestion;
+    }
+
+    public void setSecurityQuestion(String securityQuestion) {
+        this.securityQuestion = securityQuestion;
+    }
+
+    public String getSecurityAnswer() {
+        return securityAnswer;
+    }
+
+    public void setSecurityAnswer(String securityAnswer) {
+        this.securityAnswer = securityAnswer;
     }
 
     @Override

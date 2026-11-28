@@ -8,6 +8,7 @@ import org.hibernate.Hibernate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class UserResponse {
@@ -34,6 +35,8 @@ public class UserResponse {
     private String emailDeliveryStatus;
     private String emailDeliveryMessage;
     private String temporaryPassword;
+    private LocalDate dateOfBirth;
+    private String securityQuestion;
 
     public UserResponse() {
     }
@@ -79,6 +82,8 @@ public class UserResponse {
         response.setPasswordChangeRequired(user.isPasswordChangeRequired());
         response.setQrToken(user.getQrToken());
         response.setQrRevoked(user.isQrRevoked());
+        response.setDateOfBirth(user.getDateOfBirth());
+        response.setSecurityQuestion(user.getSecurityQuestion());
 
         return response;
     }
@@ -267,6 +272,22 @@ public class UserResponse {
 
     public void setTemporaryPassword(String temporaryPassword) {
         this.temporaryPassword = temporaryPassword;
+    }
+
+    public LocalDate getDateOfBirth() {
+        return dateOfBirth;
+    }
+
+    public void setDateOfBirth(LocalDate dateOfBirth) {
+        this.dateOfBirth = dateOfBirth;
+    }
+
+    public String getSecurityQuestion() {
+        return securityQuestion;
+    }
+
+    public void setSecurityQuestion(String securityQuestion) {
+        this.securityQuestion = securityQuestion;
     }
 
     @Override

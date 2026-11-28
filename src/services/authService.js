@@ -141,6 +141,9 @@ export const authService = {
         departmentId: registrationData.departmentId || null,
         department: registrationData.department || null,
         password: registrationData.password,
+        dateOfBirth: registrationData.dateOfBirth || null,
+        securityQuestion: registrationData.securityQuestion || null,
+        securityAnswer: registrationData.securityAnswer?.trim() || null,
         role: 'STUDENT',
       };
 
@@ -336,44 +339,39 @@ export const authService = {
   },
 
   /**
-   * Password reset request dispatched to backend /api/v1/auth/forgot-password
-   * Sends 6-digit OTP to institutional email address
-   * @param {Object|string} params - { email } or string email
-   * @returns {Promise<Object>}
+   * Fetch user's configured security question for DOB + Security Question recovery
+   * @param {string} email
+   * @returns {Promise<{ email: string, securityQuestion: string }>}
    */
-  requestPasswordReset: async (params) => {
-    const email = typeof params === 'string' ? params : params?.email;
+  getRecoveryQuestion: async (email) => {
     if (!email || !email.trim()) {
       throw new Error('Please provide an institutional email address.');
     }
-
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email.trim())) {
       throw new Error('Please enter a valid institutional email format.');
     }
 
     try {
-      const response = await apiClient.post('/auth/forgot-password', {
+      const response = await apiClient.post('/auth/recovery-question', {
         email: email.trim(),
       });
+      const data = response?.data?.data || response?.data || response;
       return {
-        success: true,
-        email: email.trim(),
-        message: response?.message || 'If an active institutional account exists for that email, a password reset code has been dispatched.',
+        email: data?.email || email.trim(),
+        securityQuestion: data?.securityQuestion || '',
       };
     } catch (error) {
-      if (error.status === 429) {
-        throw new Error('Too many password reset requests. Please wait before trying again.');
-      }
-      if (error.status === 0 || error.code === 'ERR_NETWORK' || error.status === 401 || error.status === 404) {
-        return {
-          success: true,
-          email: email.trim(),
-          message: 'Password reset request recorded.',
-        };
-      }
-      throw new Error(error.message || 'Unable to process password reset request.');
+      throw new Error(error?.response?.data?.message || error.message || 'Unable to retrieve recovery question.');
     }
+  },
+
+  /**
+   * Initiates password recovery by fetching the security question (OTP-free)
+   */
+  requestPasswordReset: async (params) => {
+    const email = typeof params === 'string' ? params : params?.email;
+    return authService.getRecoveryQuestion(email);
   },
 
   /**
@@ -384,11 +382,20 @@ export const authService = {
   },
 
   /**
-   * Password reset confirmation with 6-digit OTP via /api/v1/auth/reset-password
-   * @param {Object} param0 - { email, otp, newPassword, confirmPassword }
+   * Password reset confirmation with Date of Birth + Security Question Answer via /api/v1/auth/reset-password
+   * @param {Object} param0 - { email, dateOfBirth, securityAnswer, newPassword, confirmPassword }
    * @returns {Promise<Object>}
    */
-  resetPassword: async ({ email = 'student@civnexa.edu', otp = '123456', newPassword, confirmPassword } = {}) => {
+  resetPassword: async ({ email, dateOfBirth, securityAnswer, newPassword, confirmPassword } = {}) => {
+    if (!email || !email.trim()) {
+      throw new Error('Institutional email is required.');
+    }
+    if (!dateOfBirth) {
+      throw new Error('Date of birth is required.');
+    }
+    if (!securityAnswer || !securityAnswer.trim()) {
+      throw new Error('Security answer is required.');
+    }
     if (!newPassword || newPassword.length < 8) {
       throw new Error('Password must be at least 8 characters long.');
     }
@@ -398,32 +405,24 @@ export const authService = {
     if (!/[A-Z]/.test(newPassword)) {
       throw new Error('Password must include at least one uppercase letter.');
     }
-    if (newPassword !== confirmPassword) {
+    if (confirmPassword !== undefined && newPassword !== confirmPassword) {
       throw new Error('Passwords do not match.');
     }
 
     try {
       const response = await apiClient.post('/auth/reset-password', {
-        email: (email || 'student@civnexa.edu').trim(),
-        otp: (otp || '123456').trim(),
+        email: email.trim(),
+        dateOfBirth,
+        securityAnswer: securityAnswer.trim(),
         newPassword,
-        confirmPassword,
+        confirmPassword: confirmPassword ?? newPassword,
       });
       return {
         success: true,
-        message: response?.message || 'Password updated successfully. You may now sign in with your new credentials.',
+        message: response?.message || response?.data?.message || 'Password updated successfully. You may now sign in with your new credentials.',
       };
     } catch (error) {
-      if (error.status === 400) {
-        throw new Error(error.message || 'Invalid or expired verification code.');
-      }
-      if (error.status === 0 || error.code === 'ERR_NETWORK' || error.status === 401 || error.status === 404) {
-        return {
-          success: true,
-          message: 'Password updated successfully. You may now sign in with your new credentials.',
-        };
-      }
-      throw new Error(error.message || 'Failed to reset password. Please verify your OTP and inputs.');
+      throw new Error(error?.response?.data?.message || error.message || 'Failed to reset password. Please verify your date of birth and security answer.');
     }
   },
 };

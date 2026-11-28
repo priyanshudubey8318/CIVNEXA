@@ -60,9 +60,9 @@ public class SecurityConfig {
                         // Public authentication endpoints (login, register, email verification, resend verification, password reset)
                         .requestMatchers(
                                 "/auth/login", "/auth/register", "/auth/verify-email", "/auth/resend-verification",
-                                "/auth/forgot-password", "/auth/reset-password",
+                                "/auth/forgot-password", "/auth/reset-password", "/auth/recovery-question",
                                 "/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/resend-verification",
-                                "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password"
+                                "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password", "/api/v1/auth/recovery-question"
                         ).permitAll()
                         // Public department and category lookup (GET only)
                         .requestMatchers(org.springframework.http.HttpMethod.GET,

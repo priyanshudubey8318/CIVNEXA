@@ -2,8 +2,10 @@ package com.civnexa.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+
+import java.time.LocalDate;
 
 public class ResetPasswordRequest {
 
@@ -11,23 +13,25 @@ public class ResetPasswordRequest {
     @Email(message = "Invalid email format")
     private String email;
 
-    @NotBlank(message = "Verification code is required")
-    @Pattern(regexp = "^[0-9]{6}$", message = "Verification code must be exactly 6 numeric digits")
-    private String otp;
+    @NotNull(message = "Date of birth is required")
+    private LocalDate dateOfBirth;
+
+    @NotBlank(message = "Security answer is required")
+    private String securityAnswer;
 
     @NotBlank(message = "New password is required")
     @Size(min = 8, max = 100, message = "New password must be between 8 and 100 characters")
     private String newPassword;
 
-    @NotBlank(message = "Password confirmation is required")
     private String confirmPassword;
 
     public ResetPasswordRequest() {
     }
 
-    public ResetPasswordRequest(String email, String otp, String newPassword, String confirmPassword) {
+    public ResetPasswordRequest(String email, LocalDate dateOfBirth, String securityAnswer, String newPassword, String confirmPassword) {
         this.email = email;
-        this.otp = otp;
+        this.dateOfBirth = dateOfBirth;
+        this.securityAnswer = securityAnswer;
         this.newPassword = newPassword;
         this.confirmPassword = confirmPassword;
     }
@@ -40,12 +44,20 @@ public class ResetPasswordRequest {
         this.email = email;
     }
 
-    public String getOtp() {
-        return otp;
+    public LocalDate getDateOfBirth() {
+        return dateOfBirth;
     }
 
-    public void setOtp(String otp) {
-        this.otp = otp;
+    public void setDateOfBirth(LocalDate dateOfBirth) {
+        this.dateOfBirth = dateOfBirth;
+    }
+
+    public String getSecurityAnswer() {
+        return securityAnswer;
+    }
+
+    public void setSecurityAnswer(String securityAnswer) {
+        this.securityAnswer = securityAnswer;
     }
 
     public String getNewPassword() {

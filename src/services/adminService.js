@@ -472,7 +472,7 @@ class AdminService {
     return users;
   }
 
-  createUser({ name, email, role, department, departmentId, designation, employeeId, password }) {
+  createUser({ name, email, role, department, departmentId, designation, employeeId, password, dateOfBirth, securityQuestion, securityAnswer }) {
     if (!name || !name.trim()) throw new Error('Full name is required.');
     if (!email || !email.trim() || !email.includes('@')) throw new Error('Valid official email is required.');
     if (!role) throw new Error('Role assignment is required.');
@@ -491,6 +491,9 @@ class AdminService {
         designation: designation || role,
         rollNumber: employeeId ? employeeId.trim() : (role === 'STUDENT' ? `STU-${Date.now().toString().slice(-4)}` : null),
         institutionalId: employeeId ? employeeId.trim() : (role === 'STUDENT' ? `STU-${Date.now().toString().slice(-4)}` : null),
+        dateOfBirth: dateOfBirth || null,
+        securityQuestion: securityQuestion || null,
+        securityAnswer: (securityAnswer && securityAnswer.trim()) ? securityAnswer.trim() : null,
       }).then((resp) => {
         const saved = resp?.data?.data || resp?.data || resp;
         const newUser = {

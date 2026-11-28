@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "users", indexes = {
@@ -66,7 +67,18 @@ public class User {
     private String avatar;
 
     @Column(name = "status", nullable = false, length = 20)
-    private String status = "PENDING_VERIFICATION";
+    private String status = "PENDING_APPROVAL";
+
+    @Column(name = "date_of_birth")
+    private LocalDate dateOfBirth;
+
+    @Size(max = 255)
+    @Column(name = "security_question", length = 255)
+    private String securityQuestion;
+
+    @Size(max = 255)
+    @Column(name = "security_answer_hash", length = 255)
+    private String securityAnswerHash;
 
     @Size(max = 30)
     @Column(name = "roll_number", length = 30)
@@ -123,7 +135,7 @@ public class User {
         this.email = email;
         this.passwordHash = passwordHash;
         this.role = role;
-        this.status = "PENDING_VERIFICATION";
+        this.status = "PENDING_APPROVAL";
         this.createdAt = Instant.now();
         this.updatedAt = Instant.now();
     }
@@ -132,7 +144,7 @@ public class User {
     public void onPrePersist() {
         if (createdAt == null) createdAt = Instant.now();
         if (updatedAt == null) updatedAt = Instant.now();
-        if (status == null) status = "PENDING_VERIFICATION";
+        if (status == null) status = "PENDING_APPROVAL";
     }
 
     @PreUpdate
@@ -330,6 +342,30 @@ public class User {
 
     public void setQrRevoked(boolean qrRevoked) {
         this.qrRevoked = qrRevoked;
+    }
+
+    public LocalDate getDateOfBirth() {
+        return dateOfBirth;
+    }
+
+    public void setDateOfBirth(LocalDate dateOfBirth) {
+        this.dateOfBirth = dateOfBirth;
+    }
+
+    public String getSecurityQuestion() {
+        return securityQuestion;
+    }
+
+    public void setSecurityQuestion(String securityQuestion) {
+        this.securityQuestion = securityQuestion;
+    }
+
+    public String getSecurityAnswerHash() {
+        return securityAnswerHash;
+    }
+
+    public void setSecurityAnswerHash(String securityAnswerHash) {
+        this.securityAnswerHash = securityAnswerHash;
     }
 
     @Override

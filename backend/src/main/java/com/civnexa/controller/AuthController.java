@@ -120,17 +120,8 @@ public class AuthController {
         }
 
         UserResponse userResponse = authService.registerStudent(request);
-        String message;
-        if ("DELIVERED".equals(userResponse.getEmailDeliveryStatus())) {
-            message = "Student registration submitted successfully. Please verify your email with the 6-digit code sent to your inbox.";
-        } else if ("DISABLED".equals(userResponse.getEmailDeliveryStatus())) {
-            message = "Registration submitted. Email verification service is disabled by institutional configuration.";
-        } else {
-            message = "Registration submitted, but verification email could not be delivered to the SMTP server ("
-                    + userResponse.getEmailDeliveryMessage() + "). Please verify SMTP service and click Resend Code.";
-        }
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(userResponse, message));
+                .body(ApiResponse.ok(userResponse, "Student registration submitted successfully. Your account is now pending administrator approval."));
     }
 
     /**
@@ -225,21 +216,32 @@ public class AuthController {
     }
 
     /**
-     * Initiates a password reset request by dispatching a 6-digit OTP code to the provided email.
-     *
-     * @param request The forgot password payload containing email
-     * @return Confirmation message
+     * Retrieves the user's security question for DOB + Security Question password recovery.
      */
-    @PostMapping("/forgot-password")
-    public ResponseEntity<ApiResponse<Void>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        authService.requestPasswordReset(request);
-        return ResponseEntity.ok(ApiResponse.ok(null, "If an institutional account exists with this email address, a password recovery code has been dispatched."));
+    @PostMapping("/recovery-question")
+    public ResponseEntity<ApiResponse<java.util.Map<String, String>>> getRecoveryQuestion(
+            @RequestBody java.util.Map<String, String> body) {
+        String email = body != null ? body.get("email") : null;
+        java.util.Map<String, String> recovery = authService.getRecoveryQuestion(email);
+        return ResponseEntity.ok(ApiResponse.ok(recovery, "Security question retrieved successfully"));
     }
 
     /**
-     * Completes password reset using a verified 6-digit OTP code and sets the new password.
+     * Initiates password recovery by returning the configured security question (no email OTP required).
      *
-     * @param request The reset password payload containing email, OTP, newPassword, confirmPassword
+     * @param request The forgot password payload containing email
+     * @return Security question metadata
+     */
+    @PostMapping("/forgot-password")
+    public ResponseEntity<ApiResponse<java.util.Map<String, String>>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        java.util.Map<String, String> recovery = authService.requestPasswordReset(request);
+        return ResponseEntity.ok(ApiResponse.ok(recovery, "Security question retrieved successfully"));
+    }
+
+    /**
+     * Completes password reset using Email + Date of Birth + Security Question Answer and sets the new password.
+     *
+     * @param request The reset password payload containing email, dateOfBirth, securityAnswer, newPassword
      * @return UserResponse of updated user
      */
     @PostMapping("/reset-password")

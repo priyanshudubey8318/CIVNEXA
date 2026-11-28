@@ -93,6 +93,9 @@ public class AuthControllerTests {
         activeStudent.setStatus("ACTIVE");
         activeStudent.setDepartment(department);
         activeStudent.setRollNumber("ROLL-AUTH-001");
+        activeStudent.setDateOfBirth(java.time.LocalDate.of(2003, 5, 14));
+        activeStudent.setSecurityQuestion("What was your first pet's name?");
+        activeStudent.setSecurityAnswerHash(passwordEncoder.encode("bruno"));
         activeStudent = userRepository.saveAndFlush(activeStudent);
 
         pendingStudent = new User();
@@ -221,12 +224,13 @@ public class AuthControllerTests {
     }
 
     @Test
-    @DisplayName("POST /auth/register returns HTTP 201 with PENDING_VERIFICATION status and no token when enabled")
+    @DisplayName("POST /auth/register returns HTTP 201 with PENDING_APPROVAL status and no token when enabled")
     void testRegisterWhenPublicRegistrationEnabled() throws Exception {
         authController.setPublicRegistrationEnabled(true);
 
         String json = "{\"name\":\"Kavya Nair\",\"email\":\"kavya.nair@institution.edu\",\"password\":\"Secur3P@ssword2026\",\"role\":\"STUDENT\",\"institutionalId\":\"22CSE045\",\"departmentId\":"
-                + department.getId() + "}";
+                + department.getId()
+                + ",\"dateOfBirth\":\"2004-03-15\",\"securityQuestion\":\"What city were you born in?\",\"securityAnswer\":\"Kochi\"}";
 
         mockMvc.perform(post("/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -236,10 +240,13 @@ public class AuthControllerTests {
                 .andExpect(jsonPath("$.data.email", is("kavya.nair@institution.edu")))
                 .andExpect(jsonPath("$.data.name", is("Kavya Nair")))
                 .andExpect(jsonPath("$.data.role", is("STUDENT")))
-                .andExpect(jsonPath("$.data.status", is("PENDING_VERIFICATION")))
+                .andExpect(jsonPath("$.data.status", is("PENDING_APPROVAL")))
+                .andExpect(jsonPath("$.data.dateOfBirth", is("2004-03-15")))
+                .andExpect(jsonPath("$.data.securityQuestion", is("What city were you born in?")))
                 .andExpect(jsonPath("$.data.accessToken").doesNotExist());
 
-        assertTrue(userRepository.existsByEmailIgnoreCase("kavya.nair@institution.edu"));
+        User saved = userRepository.findByEmailIgnoreCase("kavya.nair@institution.edu").orElseThrow();
+        assertTrue(passwordEncoder.matches("kochi", saved.getSecurityAnswerHash()));
     }
 
     @Test
@@ -471,7 +478,8 @@ public class AuthControllerTests {
         authController.setPublicRegistrationEnabled(true);
 
         String json = "{\"firstName\":\"Rohan\",\"lastName\":\"Verma\",\"email\":\"rohan.verma@institution.edu\",\"password\":\"Secur3P@ssword2026\",\"role\":\"STUDENT\",\"institutionalId\":\"22CSE999\",\"departmentId\":"
-                + department.getId() + "}";
+                + department.getId()
+                + ",\"dateOfBirth\":\"2003-11-20\",\"securityQuestion\":\"What was the name of your first school?\",\"securityAnswer\":\"St. Xavier\"}";
 
         mockMvc.perform(post("/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -480,7 +488,7 @@ public class AuthControllerTests {
                 .andExpect(jsonPath("$.success", is(true)))
                 .andExpect(jsonPath("$.data.email", is("rohan.verma@institution.edu")))
                 .andExpect(jsonPath("$.data.name", is("Rohan Verma")))
-                .andExpect(jsonPath("$.data.status", is("PENDING_VERIFICATION")));
+                .andExpect(jsonPath("$.data.status", is("PENDING_APPROVAL")));
 
         User saved = userRepository.findByEmailIgnoreCase("rohan.verma@institution.edu").orElseThrow();
         assertEquals("Rohan Verma", saved.getName());
@@ -604,21 +612,16 @@ public class AuthControllerTests {
     }
 
     @Test
-    @DisplayName("POST /auth/forgot-password dispatches OTP challenge for registered email and returns 200")
+    @DisplayName("POST /auth/recovery-question returns security question for registered email")
     void testForgotPasswordSuccess() throws Exception {
         String json = "{\"email\":\"" + activeStudent.getEmail() + "\"}";
 
-        mockMvc.perform(post("/auth/forgot-password")
+        mockMvc.perform(post("/auth/recovery-question")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success", is(true)))
-                .andExpect(jsonPath("$.message", containsString("recovery code has been dispatched")));
-
-        EmailVerification verification = emailVerificationRepository
-                .findTopByEmailOrderByCreatedAtDesc(activeStudent.getEmail())
-                .orElseThrow();
-        assertFalse(verification.getOtpHash().isEmpty());
+                .andExpect(jsonPath("$.data.securityQuestion", is("What was your first pet's name?")));
     }
 
     @Test
@@ -634,21 +637,10 @@ public class AuthControllerTests {
     }
 
     @Test
-    @DisplayName("POST /auth/reset-password resets password with valid OTP and complexity-compliant password")
+    @DisplayName("POST /auth/reset-password resets password with valid DOB and security answer")
     void testResetPasswordSuccess() throws Exception {
         String email = activeStudent.getEmail();
-        String testOtp = "654321";
-        String testHash = authService.computeOtpHmac(testOtp, email);
-
-        EmailVerification verification = new EmailVerification(
-                email,
-                testHash,
-                Instant.now().plus(10, ChronoUnit.MINUTES),
-                Instant.now().plus(60, ChronoUnit.SECONDS)
-        );
-        emailVerificationRepository.saveAndFlush(verification);
-
-        String resetJson = "{\"email\":\"" + email + "\",\"otp\":\"" + testOtp + "\",\"newPassword\":\"N3wStrongP@ss2026\",\"confirmPassword\":\"N3wStrongP@ss2026\"}";
+        String resetJson = "{\"email\":\"" + email + "\",\"dateOfBirth\":\"2003-05-14\",\"securityAnswer\":\"  BRUNO  \",\"newPassword\":\"N3wStrongP@ss2026\",\"confirmPassword\":\"N3wStrongP@ss2026\"}";
 
         mockMvc.perform(post("/auth/reset-password")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -668,9 +660,29 @@ public class AuthControllerTests {
     }
 
     @Test
+    @DisplayName("POST /auth/reset-password returns HTTP 400 on wrong DOB or wrong security answer")
+    void testResetPasswordWrongDobOrAnswerReturns400() throws Exception {
+        String email = activeStudent.getEmail();
+
+        String wrongDobJson = "{\"email\":\"" + email + "\",\"dateOfBirth\":\"2000-01-01\",\"securityAnswer\":\"bruno\",\"newPassword\":\"N3wStrongP@ss2026\",\"confirmPassword\":\"N3wStrongP@ss2026\"}";
+        mockMvc.perform(post("/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(wrongDobJson))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success", is(false)));
+
+        String wrongAnswerJson = "{\"email\":\"" + email + "\",\"dateOfBirth\":\"2003-05-14\",\"securityAnswer\":\"WrongPet\",\"newPassword\":\"N3wStrongP@ss2026\",\"confirmPassword\":\"N3wStrongP@ss2026\"}";
+        mockMvc.perform(post("/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(wrongAnswerJson))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success", is(false)));
+    }
+
+    @Test
     @DisplayName("POST /auth/reset-password returns HTTP 400 when password and confirmation mismatch")
     void testResetPasswordMismatchReturns400() throws Exception {
-        String resetJson = "{\"email\":\"" + activeStudent.getEmail() + "\",\"otp\":\"123456\",\"newPassword\":\"N3wStrongP@ss2026\",\"confirmPassword\":\"DifferentP@ss2026\"}";
+        String resetJson = "{\"email\":\"" + activeStudent.getEmail() + "\",\"dateOfBirth\":\"2003-05-14\",\"securityAnswer\":\"bruno\",\"newPassword\":\"N3wStrongP@ss2026\",\"confirmPassword\":\"DifferentP@ss2026\"}";
 
         mockMvc.perform(post("/auth/reset-password")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -683,7 +695,7 @@ public class AuthControllerTests {
     @Test
     @DisplayName("POST /auth/reset-password returns HTTP 400 on weak password")
     void testResetPasswordWeakReturns400() throws Exception {
-        String resetJson = "{\"email\":\"" + activeStudent.getEmail() + "\",\"otp\":\"123456\",\"newPassword\":\"weak\",\"confirmPassword\":\"weak\"}";
+        String resetJson = "{\"email\":\"" + activeStudent.getEmail() + "\",\"dateOfBirth\":\"2003-05-14\",\"securityAnswer\":\"bruno\",\"newPassword\":\"weak\",\"confirmPassword\":\"weak\"}";
 
         mockMvc.perform(post("/auth/reset-password")
                         .contentType(MediaType.APPLICATION_JSON)

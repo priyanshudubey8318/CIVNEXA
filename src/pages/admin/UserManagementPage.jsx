@@ -29,6 +29,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import adminService from '../../services/adminService';
 import { ROLES } from '../../constants/roles';
+import { SECURITY_QUESTIONS } from '../../constants/securityQuestions';
 
 export const UserManagementPage = () => {
   const { currentUser } = useAuth();
@@ -64,6 +65,9 @@ export const UserManagementPage = () => {
   const [formDesignation, setFormDesignation] = useState('');
   const [formEmployeeId, setFormEmployeeId] = useState('');
   const [formPassword, setFormPassword] = useState('');
+  const [formDateOfBirth, setFormDateOfBirth] = useState('');
+  const [formSecurityQuestion, setFormSecurityQuestion] = useState(SECURITY_QUESTIONS[0]);
+  const [formSecurityAnswer, setFormSecurityAnswer] = useState('');
 
   // Delete & Credentials modal states
   const [userToDelete, setUserToDelete] = useState(null);
@@ -189,6 +193,9 @@ export const UserManagementPage = () => {
         designation: formDesignation,
         employeeId: formEmployeeId,
         password: formPassword,
+        dateOfBirth: formDateOfBirth || null,
+        securityQuestion: formSecurityAnswer.trim() ? formSecurityQuestion : null,
+        securityAnswer: formSecurityAnswer.trim() || null,
       });
       toast.success(`User ${formName} created successfully.`);
       setIsCreateModalOpen(false);
@@ -197,6 +204,9 @@ export const UserManagementPage = () => {
       setFormPassword('');
       setFormDesignation('');
       setFormEmployeeId('');
+      setFormDateOfBirth('');
+      setFormSecurityQuestion(SECURITY_QUESTIONS[0]);
+      setFormSecurityAnswer('');
       loadUsers(0);
 
       if (created?.temporaryPassword) {
@@ -868,21 +878,67 @@ export const UserManagementPage = () => {
                   </div>
 
                   {isCreateModalOpen && (
-                    <div className="mb-2">
-                      <label className="cx-form-label fw-bold">
-                        Initial Password <span className="text-muted fw-normal font-monospace" style={{ fontSize: '0.72rem' }}>(Optional)</span>
-                      </label>
-                      <input
-                        type="text"
-                        className="form-control form-control-sm font-monospace"
-                        placeholder="Leave blank to auto-generate a secure temporary password"
-                        value={formPassword}
-                        onChange={(e) => setFormPassword(e.target.value)}
-                      />
-                      <div className="form-text text-muted" style={{ fontSize: '0.72rem' }}>
-                        If left blank, a secure temporary password will be auto-generated and dispatched via university email.
+                    <>
+                      <div className="mb-2">
+                        <label className="cx-form-label fw-bold">
+                          Initial Password <span className="text-muted fw-normal font-monospace" style={{ fontSize: '0.72rem' }}>(Optional)</span>
+                        </label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm font-monospace"
+                          placeholder="Leave blank to auto-generate a secure temporary password"
+                          value={formPassword}
+                          onChange={(e) => setFormPassword(e.target.value)}
+                        />
+                        <div className="form-text text-muted" style={{ fontSize: '0.72rem' }}>
+                          If left blank, a secure temporary password will be auto-generated and displayed on completion.
+                        </div>
                       </div>
-                    </div>
+
+                      <div className="row g-2 mb-2">
+                        <div className="col-5">
+                          <label htmlFor="modal-dob" className="cx-form-label fw-bold">
+                            Date of Birth <span className="text-muted fw-normal">(Optional)</span>
+                          </label>
+                          <input
+                            id="modal-dob"
+                            type="date"
+                            className="form-control form-control-sm"
+                            value={formDateOfBirth}
+                            onChange={(e) => setFormDateOfBirth(e.target.value)}
+                          />
+                        </div>
+                        <div className="col-7">
+                          <label htmlFor="modal-security-question" className="cx-form-label fw-bold">
+                            Security Question <span className="text-muted fw-normal">(Optional)</span>
+                          </label>
+                          <select
+                            id="modal-security-question"
+                            className="form-select form-select-sm"
+                            value={formSecurityQuestion}
+                            onChange={(e) => setFormSecurityQuestion(e.target.value)}
+                          >
+                            {SECURITY_QUESTIONS.map((q) => (
+                              <option key={q} value={q}>{q}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="mb-2">
+                        <label htmlFor="modal-security-answer" className="cx-form-label fw-bold">
+                          Security Answer <span className="text-muted fw-normal">(Optional for password recovery)</span>
+                        </label>
+                        <input
+                          id="modal-security-answer"
+                          type="text"
+                          className="form-control form-control-sm"
+                          placeholder="Enter recovery answer (stored securely hashed)"
+                          value={formSecurityAnswer}
+                          onChange={(e) => setFormSecurityAnswer(e.target.value)}
+                        />
+                      </div>
+                    </>
                   )}
                 </div>
 
