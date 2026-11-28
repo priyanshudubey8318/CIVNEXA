@@ -394,4 +394,70 @@ public class AdminUserControllerTests {
                 .andExpect(jsonPath("$.success", equalTo(false)))
                 .andExpect(jsonPath("$.message", containsString("You cannot delete your own active administrator account")));
     }
+
+    @Test
+    @DisplayName("POST /api/v1/admin/users/{id}/reset-password auto-generates temporary password for SUPER_ADMIN")
+    void testResetUserPasswordAutoGeneratesTemporaryPassword() throws Exception {
+        String responseJson = mockMvc.perform(post("/api/v1/admin/users/" + activeStudent.getId() + "/reset-password")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", equalTo(true)))
+                .andExpect(jsonPath("$.data.temporaryPassword", matchesPattern("^Civnexa@\\d{6}!$")))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String tempPassword = com.jayway.jsonpath.JsonPath.read(responseJson, "$.data.temporaryPassword");
+        String loginJson = "{\"email\":\"" + activeStudent.getEmail() + "\",\"password\":\"" + tempPassword + "\"}";
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", equalTo(true)));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/admin/users/{id}/reset-password accepts custom newPassword")
+    void testResetUserPasswordWithCustomPassword() throws Exception {
+        mockMvc.perform(post("/api/v1/admin/users/" + activeStudent.getId() + "/reset-password")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"newPassword\":\"CustomAdminReset@2026!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", equalTo(true)))
+                .andExpect(jsonPath("$.data.temporaryPassword", equalTo("CustomAdminReset@2026!")));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/admin/users/{id}/reset-password on ADM-ROOT-001 returns 403 Forbidden")
+    void testResetRootAdminPasswordReturns403() throws Exception {
+        User rootAdmin = new User();
+        rootAdmin.setUserReference("ADM-ROOT-001");
+        rootAdmin.setName("Super Root Administrator");
+        rootAdmin.setEmail("root.reset@civnexa.edu");
+        rootAdmin.setPasswordHash(passwordEncoder.encode("SecureRootP@ss2026"));
+        rootAdmin.setRole(RoleType.SUPER_ADMIN);
+        rootAdmin.setStatus("ACTIVE");
+        rootAdmin = userRepository.saveAndFlush(rootAdmin);
+
+        mockMvc.perform(post("/api/v1/admin/users/" + rootAdmin.getId() + "/reset-password")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success", equalTo(false)))
+                .andExpect(jsonPath("$.message", containsString("ADM-ROOT-001")));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/admin/users/{id}/reset-password by non-SUPER_ADMIN returns 403 Forbidden")
+    void testResetUserPasswordNonSuperAdminReturns403() throws Exception {
+        mockMvc.perform(post("/api/v1/admin/users/" + activeStudent.getId() + "/reset-password")
+                        .header("Authorization", "Bearer " + studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+    }
 }

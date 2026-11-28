@@ -580,6 +580,25 @@ class AdminService {
     return { success: true };
   }
 
+  async resetUserPassword(userId, newPassword = '') {
+    const trimmed = typeof newPassword === 'string' ? newPassword.trim() : '';
+    const payload = trimmed ? { newPassword: trimmed } : {};
+
+    if (!isExplicitMockMode() && getAuthToken()) {
+      const resp = await apiClient.post(`/admin/users/${userId}/reset-password`, payload);
+      return resp?.data?.data || resp?.data || resp;
+    }
+
+    const users = this.getUsers();
+    const user = users.find((u) => u.id === String(userId) || u.numericId === Number(userId));
+    if (!user) throw new Error('User not found.');
+    const tempPassword = trimmed || `Civnexa@${Math.floor(100000 + Math.random() * 900000)}!`;
+    return {
+      ...user,
+      temporaryPassword: tempPassword,
+    };
+  }
+
   updateUser(userId, updates) {
     const users = this.getUsers();
     const idx = users.findIndex((u) => u.id === userId || u.numericId === Number(userId));

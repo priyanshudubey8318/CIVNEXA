@@ -988,7 +988,7 @@ public class AuthService {
         }
         String password = request.getPassword();
         if (password == null || password.trim().isEmpty()) {
-            password = "Civnexa@" + (100000 + SECURE_RANDOM.nextInt(900000)) + "!";
+            password = generateTemporaryPassword();
         }
         PasswordValidator.validate(password);
 
@@ -1074,6 +1074,49 @@ public class AuthService {
 
         UserResponse userResponse = UserResponse.fromEntity(savedUser);
         userResponse.setTemporaryPassword(password);
+        return userResponse;
+    }
+
+    private String generateTemporaryPassword() {
+        return "Civnexa@" + (100000 + SECURE_RANDOM.nextInt(900000)) + "!";
+    }
+
+    /**
+     * Allows a SUPER_ADMIN to reset a user's password (e.g., legacy accounts or locked-out users)
+     * and returns a one-time temporaryPassword in the response DTO without persisting plaintext.
+     */
+    @Transactional
+    public UserResponse adminResetUserPassword(Long id, String newPassword, User actor) {
+        if (id == null) {
+            throw new ApiException("User ID cannot be null", HttpStatus.BAD_REQUEST);
+        }
+        if (actor == null || actor.getRole() != RoleType.SUPER_ADMIN) {
+            throw new ApiException("Only Super Administrators can reset user passwords", HttpStatus.FORBIDDEN);
+        }
+
+        User target = userRepository.findById(id)
+                .orElseThrow(() -> new ApiException("User not found with ID: " + id, HttpStatus.NOT_FOUND));
+
+        if ("ADM-ROOT-001".equalsIgnoreCase(target.getUserReference())) {
+            throw new ApiException("The platform root administrator account (ADM-ROOT-001) password cannot be reset via this endpoint.", HttpStatus.FORBIDDEN);
+        }
+
+        String passwordToSet = (newPassword != null && !newPassword.trim().isEmpty())
+                ? newPassword.trim()
+                : generateTemporaryPassword();
+        PasswordValidator.validate(passwordToSet);
+
+        target.setPasswordHash(passwordEncoder.encode(passwordToSet));
+        target.setPasswordChangeRequired(false);
+        User savedUser = userRepository.saveAndFlush(target);
+
+        if (auditService != null) {
+            auditService.recordEvent("ADMIN_PASSWORD_RESET", "USER", savedUser.getUserReference(), actor,
+                    "Super Admin reset password for user: email=" + savedUser.getEmail());
+        }
+
+        UserResponse userResponse = UserResponse.fromEntity(savedUser);
+        userResponse.setTemporaryPassword(passwordToSet);
         return userResponse;
     }
 

@@ -145,6 +145,21 @@ public class AdminUserController {
     }
 
     /**
+     * Resets a user's password (strictly restricted to SUPER_ADMIN, protects ADM-ROOT-001).
+     */
+    @PostMapping("/users/{id}/reset-password")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public ResponseEntity<ApiResponse<UserResponse>> resetUserPassword(
+            @PathVariable Long id,
+            @RequestBody(required = false) java.util.Map<String, String> body,
+            @AuthenticationPrincipal CivnexaUserPrincipal principal) {
+        User actor = principal != null ? principal.getUser() : null;
+        String newPassword = body != null ? body.get("newPassword") : null;
+        UserResponse response = authService.adminResetUserPassword(id, newPassword, actor);
+        return ResponseEntity.ok(ApiResponse.ok(response, "User password reset successfully"));
+    }
+
+    /**
      * Safely deletes a user account permanently (strictly restricted to SUPER_ADMIN).
      * Enforces protection against root admin deletion, self-deletion, and foreign-key dependencies.
      */

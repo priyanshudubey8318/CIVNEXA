@@ -86,6 +86,7 @@ describe('Admin Bulk User Import Integration Tests', () => {
     vi.spyOn(adminService, 'getDepartments').mockResolvedValue([
       { id: 1, code: 'CSE', name: 'Computer Science', status: 'ACTIVE' }
     ]);
+    vi.spyOn(adminService, 'getPendingRegistrations').mockResolvedValue([]);
 
     const importSpy = vi.spyOn(adminService, 'importUsersFile').mockResolvedValue({
       success: true,
@@ -129,6 +130,74 @@ describe('Admin Bulk User Import Integration Tests', () => {
       expect(screen.getByText('Bulk Import Processed Successfully')).toBeTruthy();
       expect(screen.getByText('Total Rows')).toBeTruthy();
       expect(screen.getByText('Imported')).toBeTruthy();
+    });
+  });
+
+  it('UserManagementPage hides Reset Password for ADM-ROOT-001 and resets password showing One-Time Credentials Modal', async () => {
+    setAuthToken(null);
+
+    const rootAdmin = {
+      id: 1,
+      numericId: 1,
+      userReference: 'ADM-ROOT-001',
+      name: 'Super Admin',
+      email: 'admin@civnexa.edu',
+      role: 'SUPER_ADMIN',
+      status: 'ACTIVE',
+    };
+    const facultyUser = {
+      id: 2,
+      numericId: 2,
+      userReference: 'FAC-2026-001',
+      name: 'Prof. Vikram Rao',
+      email: 'vikram.rao@civnexa.edu',
+      role: 'FACULTY',
+      status: 'ACTIVE',
+    };
+    window.sessionStorage.setItem('civnexa_current_user', JSON.stringify(rootAdmin));
+    window.sessionStorage.setItem('civnexa_auth_session', 'active');
+
+    vi.spyOn(adminService, 'getUsers').mockReturnValue([rootAdmin, facultyUser]);
+    vi.spyOn(adminService, 'fetchUsers').mockResolvedValue({
+      content: [rootAdmin, facultyUser],
+      totalElements: 2,
+      totalPages: 1,
+      page: 0,
+      size: 20,
+    });
+    vi.spyOn(adminService, 'getDepartments').mockResolvedValue([
+      { id: 1, code: 'CSE', name: 'Computer Science', status: 'ACTIVE' },
+    ]);
+    vi.spyOn(adminService, 'getPendingRegistrations').mockResolvedValue([]);
+    vi.spyOn(adminService, 'fetchPendingRegistrations').mockResolvedValue([]);
+    const resetSpy = vi.spyOn(adminService, 'resetUserPassword').mockResolvedValue({
+      ...facultyUser,
+      temporaryPassword: 'Civnexa@456789!',
+    });
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <ToastProvider>
+            <UserManagementPage />
+          </ToastProvider>
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    // Only facultyUser should have Reset Password button (hidden for ADM-ROOT-001)
+    const resetButtons = await screen.findAllByRole('button', { name: /Reset Password/i });
+    expect(resetButtons).toHaveLength(1);
+    fireEvent.click(resetButtons[0]);
+
+    expect(await screen.findByText(/Custom Password \(Optional\)/i)).toBeTruthy();
+    const submitResetBtn = screen.getByRole('button', { name: /Auto-generate temporary password/i });
+    fireEvent.submit(submitResetBtn.closest('form'));
+
+    await waitFor(() => {
+      expect(resetSpy).toHaveBeenCalledWith(2, '');
+      expect(screen.getByText('Password Reset Successfully')).toBeTruthy();
+      expect(screen.getByText('Civnexa@456789!')).toBeTruthy();
     });
   });
 });

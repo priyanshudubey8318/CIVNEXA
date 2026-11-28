@@ -22,6 +22,7 @@ import {
   ChevronRight,
   Trash2,
   Copy,
+  KeyRound,
 } from 'lucide-react';
 import AnimatedPage from '../../components/common/AnimatedPage';
 import PageHeader from '../../components/common/PageHeader';
@@ -73,6 +74,10 @@ export const UserManagementPage = () => {
   const [userToDelete, setUserToDelete] = useState(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isResetPasswordModalOpen, setIsResetPasswordModalOpen] = useState(false);
+  const [userToReset, setUserToReset] = useState(null);
+  const [resetPasswordInput, setResetPasswordInput] = useState('');
+  const [isResettingPassword, setIsResettingPassword] = useState(false);
   const [createdCredentials, setCreatedCredentials] = useState(null);
   const [isCredentialsModalOpen, setIsCredentialsModalOpen] = useState(false);
 
@@ -226,6 +231,40 @@ export const UserManagementPage = () => {
   const openDeleteModal = (u) => {
     setUserToDelete(u);
     setIsDeleteModalOpen(true);
+  };
+
+  const openResetPasswordModal = (u) => {
+    setUserToReset(u);
+    setResetPasswordInput('');
+    setIsResetPasswordModalOpen(true);
+  };
+
+  const handleConfirmResetPassword = async (e) => {
+    e.preventDefault();
+    if (!userToReset) return;
+    setIsResettingPassword(true);
+    try {
+      const updated = await adminService.resetUserPassword(
+        userToReset.numericId || userToReset.id,
+        resetPasswordInput
+      );
+      toast.success(`Password reset for ${userToReset.name}.`);
+      setIsResetPasswordModalOpen(false);
+      setCreatedCredentials({
+        mode: 'RESET',
+        name: updated?.name || userToReset.name,
+        email: updated?.email || userToReset.email,
+        role: updated?.role || userToReset.role,
+        temporaryPassword: updated?.temporaryPassword,
+      });
+      setUserToReset(null);
+      setResetPasswordInput('');
+      setIsCredentialsModalOpen(true);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to reset user password.');
+    } finally {
+      setIsResettingPassword(false);
+    }
   };
 
   const handleConfirmDelete = async () => {
@@ -708,6 +747,20 @@ export const UserManagementPage = () => {
                                 </button>
 
                                 {currentUser?.role === 'SUPER_ADMIN' &&
+                                  u.userReference !== 'ADM-ROOT-001' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openResetPasswordModal(u)}
+                                      className="btn btn-sm btn-outline-warning text-dark py-0.5 px-2 d-flex align-items-center gap-1"
+                                      style={{ fontSize: '0.75rem' }}
+                                      title="Reset User Password"
+                                    >
+                                      <KeyRound size={11} />
+                                      <span>Reset Password</span>
+                                    </button>
+                                )}
+
+                                {currentUser?.role === 'SUPER_ADMIN' &&
                                   u.userReference !== 'ADM-ROOT-001' &&
                                   String(u.id) !== String(currentUser?.id) &&
                                   String(u.numericId) !== String(currentUser?.id) &&
@@ -1030,6 +1083,69 @@ export const UserManagementPage = () => {
         </div>
       )}
 
+      {/* Reset Password Confirmation Modal */}
+      {isResetPasswordModalOpen && userToReset && (
+        <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.65)' }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content shadow-lg border-0 rounded-3">
+              <div className="modal-header border-bottom py-3 px-4">
+                <h5 className="modal-title fw-bold d-flex align-items-center gap-2 mb-0 text-dark">
+                  <KeyRound size={18} className="text-warning" />
+                  <span>Reset User Password</span>
+                </h5>
+                <button
+                  type="button"
+                  className="btn-close"
+                  onClick={() => setIsResetPasswordModalOpen(false)}
+                  disabled={isResettingPassword}
+                />
+              </div>
+              <form onSubmit={handleConfirmResetPassword}>
+                <div className="modal-body p-4">
+                  <p className="text-dark small mb-3">
+                    Reset login password for <strong>{userToReset.name}</strong> (<code>{userToReset.email}</code>).
+                  </p>
+                  <div className="mb-2">
+                    <label htmlFor="admin-reset-password-input" className="form-label small fw-semibold text-dark">
+                      Custom Password (Optional)
+                    </label>
+                    <input
+                      id="admin-reset-password-input"
+                      type="text"
+                      className="form-control form-control-sm"
+                      placeholder="Leave blank to auto-generate temporary password"
+                      value={resetPasswordInput}
+                      onChange={(e) => setResetPasswordInput(e.target.value)}
+                      disabled={isResettingPassword}
+                    />
+                    <div className="form-text text-muted" style={{ fontSize: '0.72rem' }}>
+                      If left blank, a secure one-time password (e.g. <code>Civnexa@123456!</code>) will be generated automatically.
+                    </div>
+                  </div>
+                </div>
+                <div className="modal-footer border-top py-2 px-4">
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary btn-sm"
+                    onClick={() => setIsResetPasswordModalOpen(false)}
+                    disabled={isResettingPassword}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-warning btn-sm fw-semibold text-dark px-3"
+                    disabled={isResettingPassword}
+                  >
+                    {isResettingPassword ? 'Resetting...' : resetPasswordInput.trim() ? 'Set Password' : 'Auto-generate temporary password'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* One-Time Credentials Confirmation Modal */}
       {isCredentialsModalOpen && createdCredentials && (
         <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.65)' }}>
@@ -1038,7 +1154,7 @@ export const UserManagementPage = () => {
               <div className="modal-header border-bottom py-3 px-4 bg-teal text-white">
                 <h5 className="modal-title fw-bold d-flex align-items-center gap-2 mb-0">
                   <CheckCircle2 size={18} />
-                  <span>Account Created Successfully</span>
+                  <span>{createdCredentials.mode === 'RESET' ? 'Password Reset Successfully' : 'Account Created Successfully'}</span>
                 </h5>
                 <button
                   type="button"
@@ -1048,7 +1164,9 @@ export const UserManagementPage = () => {
               </div>
               <div className="modal-body p-4">
                 <p className="text-dark small mb-3">
-                  The user account has been activated and credentials have been dispatched to their email address. You may also copy these initial credentials directly:
+                  {createdCredentials.mode === 'RESET'
+                    ? 'The user password has been updated. Share these one-time credentials directly with the user:'
+                    : 'The user account has been activated and credentials have been dispatched to their email address. You may also copy these initial credentials directly:'}
                 </p>
 
                 <div className="p-3 bg-light rounded border mb-3">
