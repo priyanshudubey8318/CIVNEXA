@@ -31,7 +31,10 @@
 | `dc71436` | Eliminated all simulated/random-student QR triggers and wired every QR button to `/scanner` |
 | `3af3cc8` | Wired live `Html5Qrcode` scan directly into `/cases/create` with automatic student and department auto-fill |
 | `38cbec5` | Removed email OTP verification completely and implemented DOB + Security Question password recovery (Flyway V8) |
-| **Current** | Added Super Admin **Reset Password** action in User Management (`POST /api/v1/admin/users/{id}/reset-password`) and generated this report |
+| `225945b` | Added Super Admin **Reset Password** action in User Management (`POST /api/v1/admin/users/{id}/reset-password`) and live integration report |
+| `115161d` | Fixed horizontal page overflow on `/admin/users` and main layout (`minWidth: 0`, header/filter wrapping, truncated email/dept, compact Actions) |
+| `4db4b89` | Replaced `overflowX: 'hidden'` with `overflowX: 'clip'` in `AppLayout.jsx` to restore sticky sidebar & topbar on scroll |
+| `5ac926e` | Full 8-role QA, strict `STUDENT` row-level data-privacy scoping (backend + frontend), and dashboard UI de-duplication |
 
 ---
 
@@ -76,9 +79,46 @@
    - Verified Flyway `V8` applied (`success = 1`) in `civnexa.flyway_schema_history` with SMTP port `1025` offline.
    - Registered a temporary student via `http://localhost:5174/register` -> persisted in `civnexa.users` with `status = 'PENDING_APPROVAL'`, `date_of_birth`, `security_question`, and BCrypt `security_answer_hash`.
    - Approved account, logged in, verified negative DOB check and positive password reset on `/forgot-password`, confirmed old password failure and new password login success, and cleaned up the temporary user (`0` remaining rows).
-2. **Admin Reset Password Flow (Current Commit):**
+2. **Admin Reset Password Flow (`225945b`):**
    - Created temporary faculty user (`id=54`) against live backend & MySQL `civnexa`.
    - Opened `http://localhost:5174/admin/users` as Super Admin, clicked **Reset Password**, triggered **Auto-generate temporary password**, and observed the **One-Time Credentials Modal** displaying `Civnexa@683097!`.
    - Verified `POST /api/v1/admin/users/{rootId}/reset-password` for `ADM-ROOT-001` returned `HTTP 403`.
    - Verified on `http://localhost:5174/login` that the old password failed and the newly generated temporary password logged in to `/dashboard`.
    - Cleaned up the temporary test user from `civnexa.users` (`0` remaining rows).
+
+---
+
+## 6. Layout Overflow, Sticky Sidebar & 8-Role Student Privacy QA (`115161d`, `4db4b89`, `5ac926e`)
+
+### Layout & Responsive Containment (`115161d`, `4db4b89`)
+- **Files:** `src/layouts/AppLayout.jsx`, `src/pages/admin/UserManagementPage.jsx`
+- **Fixes:**
+  - Enforced `maxWidth: '100vw', overflowX: 'clip'` on `.cx-app-layout` and `minWidth: 0, overflowX: 'clip'` on the main flex container and `<main>`, preventing horizontal page overflow while preserving `position: sticky` on both `<aside>` (sidebar) and `<header>` (topbar).
+  - Wrapped page header actions and card headers in `UserManagementPage.jsx`, added `text-truncate` (`maxWidth: '165px'` department, `maxWidth: '175px'` email), and compacted the `ACTIONS` column (`minWidth: '165px', maxWidth: '215px'`).
+- **Playwright Verification (`1366x768` and `1440x900`):**
+  - `1366x768`: `scrollWidth=1366`, `innerWidth=1366`; `Bulk Import` (`right=1192`), `Create User` (`right=1342`), `Registered Accounts` (`right=1317`), topbar avatar (`right=1342`), and row `Edit`/`Reset Password`/`Delete` buttons all within viewport; after `window.scrollTo(0, 400)`, `sidebarTop=0`, `headerTop=0`.
+  - `1440x900`: `scrollWidth=1440`, `innerWidth=1440`, zero clipping.
+
+### Strict `STUDENT` Data-Privacy Scoping & UI De-Duplication (`5ac926e`)
+- **Backend Privacy Fixes:**
+  - `AdminUserController.java`: Removed `STUDENT` from `@PreAuthorize` on `GET /api/v1/admin/users/students` (`HTTP 403` for students).
+  - `CaseRecordRepository.java` & `CaseService.java` & `CaseController.java`: Scoped `GET /api/v1/cases` (`findByStudentOrReporter`), `GET /api/v1/cases/{id}` (`HTTP 403` on other students' cases), and `GET /api/v1/cases/stats` (personal-only counts, `totalStudents = 0`, `registeredStudents = 0` for `STUDENT`).
+  - `HearingController.java` / `HearingService.java`, `AppealController.java` / `AppealService.java`, and `CounselingService.java`: Passed caller principal and enforced `STUDENT` ownership filtering + `HTTP 403` on unauthorized `GET /hearings`, `GET /hearings/{id}`, `GET /appeals`, `GET /appeals/{id}`, and `GET /counseling/referrals/{id}`.
+- **Frontend UI De-Duplication & Scoping:**
+  - `OverviewDemoPage.jsx`: Restricted `"Switch to Full Platform Overview"` strictly to `SUPER_ADMIN` and `DEAN`.
+  - `Topbar.jsx`: Hid global `"Search cases, students, records..."` input for `STUDENT`.
+  - `StudentDashboard.jsx` & `HodDashboard.jsx`: Removed duplicate `"Report Incident"` and `"Respond to Notice"` quick-action tiles so each action appears once.
+  - `CaseCreatePage.jsx`: Auto-locked Step 1 to the logged-in student's own profile when `role === 'STUDENT'`, hiding `"Scan Student QR"`, `"Change Student"`, and `"Search Student Directory"`.
+- **Latest Automated Test Counts (`5ac926e`):**
+  - **Backend Maven (`cd backend && .\mvnw.cmd test`):** **261** run, **0** failures, **0** errors, **11** skipped (includes 3 new tests in `StudentPrivacyScopingTests.java`).
+  - **Frontend Vitest (`npm test -- --run --maxWorkers=2`):** **16 / 16** test files passed, **193 / 193** tests passed.
+- **Live API & 8-Role Playwright QA (`1366x768`):**
+  - `STUDENT` API: `HTTP 403` on `/api/v1/admin/users/students` and other student's case `id=9`; `totalStudents=0` on `/api/v1/cases/stats`; `/api/v1/cases` scoped to own cases only.
+  - All 8 roles (`STUDENT`, `FACULTY`, `STAFF`, `COORDINATOR`, `COMMITTEE_MEMBER`, `HOD`, `DEAN`, `SUPER_ADMIN`): zero `pageerror`s, `scrollWidth=1366/1366`, sticky sidebar pinned on scroll, `switcher=0` for non-executive roles and `switcher=1` for `DEAN`/`SUPER_ADMIN`, and `/cases/create` auto-locked for `STUDENT`.
+
+---
+
+## 7. Ongoing & Future Task Log
+
+> Append new verified tasks, commits, test counts, and live verification notes below as subsequent tasks are completed.
+
