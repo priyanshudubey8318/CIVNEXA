@@ -18,7 +18,10 @@ export const AppLayout = () => {
   const location = useLocation();
 
   return (
-    <div className="cx-app-layout d-flex min-vh-100 bg-light" style={{ backgroundColor: 'var(--cx-slate-100)' }}>
+    <div
+      className="cx-app-layout d-flex min-vh-100 bg-light"
+      style={{ backgroundColor: 'var(--cx-slate-100)', maxWidth: '100vw', overflowX: 'hidden' }}
+    >
       {/* Collapsible Desktop Sidebar */}
       <Sidebar
         isCollapsed={isSidebarCollapsed}
@@ -32,7 +35,7 @@ export const AppLayout = () => {
       />
 
       {/* Main Content Area */}
-      <div className="d-flex flex-column flex-grow-1 min-vw-0">
+      <div className="d-flex flex-column flex-grow-1 min-w-0" style={{ minWidth: 0, overflowX: 'hidden' }}>
         {/* Global Topbar */}
         <Topbar onOpenMobileMenu={() => setIsMobileNavOpen(true)} />
 
@@ -60,8 +63,8 @@ export const AppLayout = () => {
         )}
 
         {/* Dynamic Route Viewport */}
-        <main className="flex-grow-1 p-3 p-md-4 p-xl-5">
-          <div className="container-fluid p-0" style={{ maxWidth: '1440px', margin: '0 auto' }}>
+        <main className="flex-grow-1 p-3 p-md-4" style={{ minWidth: 0, overflowX: 'hidden' }}>
+          <div className="container-fluid p-0" style={{ maxWidth: '1440px', margin: '0 auto', minWidth: 0 }}>
             <AnimatePresence mode="wait">
               <Outlet key={location.pathname} />
             </AnimatePresence>

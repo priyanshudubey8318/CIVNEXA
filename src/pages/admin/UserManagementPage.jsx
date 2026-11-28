@@ -383,7 +383,7 @@ export const UserManagementPage = () => {
           </span>
         }
         actions={
-          <div className="d-flex align-items-center gap-2">
+          <div className="d-flex flex-wrap align-items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -604,9 +604,9 @@ export const UserManagementPage = () => {
 
       {/* Users Ledger Table */}
       <div className="cx-card mb-4">
-        <div className="cx-card-header d-flex justify-content-between align-items-center">
+        <div className="cx-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
           <h2 className="h6 mb-0 fw-bold">Institutional Account Directory</h2>
-          <div className="d-flex align-items-center gap-2">
+          <div className="d-flex flex-wrap align-items-center gap-2">
             <button
               type="button"
               onClick={() => loadUsers(pagination.page)}
@@ -624,8 +624,8 @@ export const UserManagementPage = () => {
         </div>
 
         <div className="cx-card-body p-0">
-          <div className="table-responsive">
-            <table className="cx-table align-middle">
+          <div className="table-responsive w-100" style={{ overflowX: 'auto' }}>
+            <table className="cx-table align-middle mb-0">
               <thead>
                 <tr>
                   <th>User Profile</th>
@@ -692,16 +692,28 @@ export const UserManagementPage = () => {
                           </div>
                         </td>
                         <td>
-                          <span className="small text-dark fw-medium">{u.department}</span>
+                          <span
+                            className="small text-dark fw-medium d-inline-block text-truncate"
+                            style={{ maxWidth: '165px' }}
+                            title={u.department || ''}
+                          >
+                            {u.department}
+                          </span>
                         </td>
                         <td>
-                          <span className="small cx-font-mono text-muted">{u.email}</span>
+                          <span
+                            className="small cx-font-mono text-muted d-inline-block text-truncate"
+                            style={{ maxWidth: '175px' }}
+                            title={u.email || ''}
+                          >
+                            {u.email}
+                          </span>
                         </td>
                         <td>
                           {renderStatusBadge(u.status)}
                         </td>
                         <td>
-                          <div className="d-flex align-items-center gap-1.5">
+                          <div className="d-flex flex-wrap align-items-center gap-1" style={{ minWidth: '165px', maxWidth: '215px' }}>
                             {isPendingApproval ? (
                               <>
                                 <button
