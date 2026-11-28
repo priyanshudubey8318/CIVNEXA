@@ -325,6 +325,7 @@ class AdminService {
           departmentCode: u.departmentCode || 'GEN',
           status: u.status || 'ACTIVE',
           rollNo: u.rollNumber || '',
+          phone: u.phone || '',
           enrollmentNumber: u.enrollmentNumber || '',
           course: u.course || '',
           semester: u.semester || '',
@@ -380,6 +381,7 @@ class AdminService {
           departmentCode: u.departmentCode || 'GEN',
           status: u.status || 'ACTIVE',
           rollNo: u.rollNumber || '',
+          phone: u.phone || '',
           enrollmentNumber: u.enrollmentNumber || '',
           course: u.course || '',
           semester: u.semester || '',
@@ -472,7 +474,7 @@ class AdminService {
     return users;
   }
 
-  createUser({ name, email, role, department, departmentId, designation, employeeId, password, dateOfBirth, securityQuestion, securityAnswer }) {
+  createUser({ name, email, role, department, departmentId, designation, employeeId, phone, password, dateOfBirth, securityQuestion, securityAnswer }) {
     if (!name || !name.trim()) throw new Error('Full name is required.');
     if (!email || !email.trim() || !email.includes('@')) throw new Error('Valid official email is required.');
     if (!role) throw new Error('Role assignment is required.');
@@ -489,6 +491,7 @@ class AdminService {
         departmentId: departmentId ? Number(departmentId) : null,
         password: (password && password.trim()) ? password.trim() : null,
         designation: designation || role,
+        phone: (phone && phone.trim()) ? phone.trim() : null,
         rollNumber: employeeId ? employeeId.trim() : (role === 'STUDENT' ? `STU-${Date.now().toString().slice(-4)}` : null),
         institutionalId: employeeId ? employeeId.trim() : (role === 'STUDENT' ? `STU-${Date.now().toString().slice(-4)}` : null),
         dateOfBirth: dateOfBirth || null,
@@ -507,6 +510,7 @@ class AdminService {
           departmentId: saved?.departmentId || (departmentId ? Number(departmentId) : null),
           departmentCode: saved?.departmentCode || 'GEN',
           designation: designation || role,
+          phone: saved?.phone || (phone ? phone.trim() : ''),
           employeeId: employeeId || saved?.rollNumber || `EMP-${Math.floor(1000 + Math.random() * 9000)}`,
           status: saved?.status || 'ACTIVE',
           temporaryPassword: saved?.temporaryPassword || password || null,
@@ -625,6 +629,7 @@ class AdminService {
           department: updates.department !== undefined ? updates.department : user.department,
           departmentId: updates.departmentId !== undefined ? (updates.departmentId ? Number(updates.departmentId) : null) : undefined,
           designation: updates.designation || user.designation,
+          phone: updates.phone !== undefined ? (updates.phone ? updates.phone.trim() : '') : (user.phone || ''),
           status: updates.status || user.status,
           rollNumber: (updates.employeeId || updates.rollNumber || updates.institutionalId) ? (updates.employeeId || updates.rollNumber || updates.institutionalId).trim() : undefined,
           institutionalId: (updates.employeeId || updates.rollNumber || updates.institutionalId) ? (updates.employeeId || updates.rollNumber || updates.institutionalId).trim() : undefined,

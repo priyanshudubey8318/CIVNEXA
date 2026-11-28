@@ -18,6 +18,7 @@ export const RegisterPage = () => {
   const [department, setDepartment] = useState('');
   const [departmentId, setDepartmentId] = useState(null);
   const [departmentsList, setDepartmentsList] = useState([]);
+  const [phone, setPhone] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [securityQuestion, setSecurityQuestion] = useState(SECURITY_QUESTIONS[0]);
   const [securityAnswer, setSecurityAnswer] = useState('');
@@ -138,6 +139,7 @@ export const RegisterPage = () => {
         institutionalId: institutionalId.trim(),
         departmentId: departmentId || null,
         department: department.trim(),
+        phone: phone.trim() || null,
         dateOfBirth,
         securityQuestion,
         securityAnswer: securityAnswer.trim(),
@@ -360,6 +362,28 @@ export const RegisterPage = () => {
           </select>
           {(fieldErrors.department || fieldErrors.departmentId) && (
             <div className="text-danger small mt-1">{fieldErrors.department || fieldErrors.departmentId}</div>
+          )}
+        </div>
+
+        {/* Phone Number Field */}
+        <div className="mb-3">
+          <label htmlFor="reg-phone" className="cx-form-label">
+            Phone Number
+          </label>
+          <input
+            id="reg-phone"
+            type="tel"
+            value={phone}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              setFieldErrors((prev) => ({ ...prev, phone: null }));
+            }}
+            placeholder="e.g. +91 98765 43210"
+            className={`cx-input ${fieldErrors.phone ? 'is-invalid border-danger' : ''}`}
+            disabled={isLoading}
+          />
+          {fieldErrors.phone && (
+            <div className="text-danger small mt-1">{fieldErrors.phone}</div>
           )}
         </div>
 

@@ -65,6 +65,7 @@ export const UserManagementPage = () => {
   const [formDepartment, setFormDepartment] = useState('');
   const [formDesignation, setFormDesignation] = useState('');
   const [formEmployeeId, setFormEmployeeId] = useState('');
+  const [formPhone, setFormPhone] = useState('');
   const [formPassword, setFormPassword] = useState('');
   const [formDateOfBirth, setFormDateOfBirth] = useState('');
   const [formSecurityQuestion, setFormSecurityQuestion] = useState(SECURITY_QUESTIONS[0]);
@@ -197,6 +198,7 @@ export const UserManagementPage = () => {
         departmentId: formDepartmentId,
         designation: formDesignation,
         employeeId: formEmployeeId,
+        phone: formPhone,
         password: formPassword,
         dateOfBirth: formDateOfBirth || null,
         securityQuestion: formSecurityAnswer.trim() ? formSecurityQuestion : null,
@@ -209,6 +211,7 @@ export const UserManagementPage = () => {
       setFormPassword('');
       setFormDesignation('');
       setFormEmployeeId('');
+      setFormPhone('');
       setFormDateOfBirth('');
       setFormSecurityQuestion(SECURITY_QUESTIONS[0]);
       setFormSecurityAnswer('');
@@ -295,6 +298,7 @@ export const UserManagementPage = () => {
         departmentId: formDepartmentId,
         designation: formDesignation,
         employeeId: formEmployeeId,
+        phone: formPhone,
       });
       toast.success('User updated successfully.');
       setIsEditModalOpen(false);
@@ -368,6 +372,7 @@ export const UserManagementPage = () => {
     setFormDepartmentId(matchedDept ? (matchedDept.numericId || matchedDept.id) : (u.departmentId || null));
     setFormDesignation(u.designation || '');
     setFormEmployeeId(u.employeeId || u.rollNo || '');
+    setFormPhone(u.phone || '');
     setIsEditModalOpen(true);
   };
 
@@ -411,6 +416,7 @@ export const UserManagementPage = () => {
               }
               setFormDesignation('');
               setFormEmployeeId('');
+              setFormPhone('');
               setIsCreateModalOpen(true);
             }}
             className="cx-btn cx-btn-teal"
@@ -940,6 +946,18 @@ export const UserManagementPage = () => {
                         onChange={(e) => setFormEmployeeId(e.target.value)}
                       />
                     </div>
+                  </div>
+
+                  <div className="mb-2">
+                    <label htmlFor="modal-phone" className="cx-form-label fw-bold">Phone Number</label>
+                    <input
+                      id="modal-phone"
+                      type="tel"
+                      className="form-control form-control-sm"
+                      placeholder="e.g. +91 98765 43210"
+                      value={formPhone}
+                      onChange={(e) => setFormPhone(e.target.value)}
+                    />
                   </div>
 
                   {isCreateModalOpen && (

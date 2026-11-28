@@ -120,5 +120,18 @@
 
 ## 7. Ongoing & Future Task Log
 
+### Settings Cleanup, Real Student Profile & Phone Number Persistence
+- **Scope & Changes:**
+  - **Settings (`src/pages/SettingsPage.jsx`):** Removed `"Role Permissions & Authority"` tab, panel, and `"role permissions"` from the Settings subtitle.
+  - **Backend Phone Number Support (`RegisterRequest.java`, `UserResponse.java`, `AuthService.java`):** Reused existing `users.phone` column from `V1__create_initial_schema.sql` (no new Flyway migration needed); accepted `phone`/`phoneNumber` on registration, admin user creation, and admin user update; exposed `phone` in `UserResponse` and `/api/v1/auth/me`.
+  - **Frontend Phone Inputs (`RegisterPage.jsx`, `UserManagementPage.jsx`, `authService.js`, `adminService.js`):** Added `type="tel"` Phone Number inputs to `/register` and `/admin/users` Create/Edit User modals, and normalized `phone` & `dateOfBirth` in `authService.normalizeUser`.
+  - **Real Student Profile (`src/pages/student/StudentProfilePage.jsx`):** Purged `MOCK_STUDENTS` and all hardcoded mock data (`Dr. Arvind Krishna`, `Dr. Rajesh Sharma`, `Assigned Mentorship & Leadership`, `B.Tech Program`, `Section A`, `Cumulative CGPA 8.0 / 10.0`, `Campus Residence Hall`, `22CSE041`, `ENR-2022-CSE-0041`, `+91 98765 43210`), rendering strictly database-backed fields (`name`, `rollNumber`/`rollNo`, `department`, `userReference`, `dateOfBirth`, `email`, `phone`, `conductStanding`).
+- **Automated Tests:**
+  - **Backend Maven (`cd backend && .\mvnw.cmd test`):** **261** run, **0** failures, **0** errors, **11** skipped.
+  - **Frontend Vitest (`npm test -- --run --maxWorkers=2`):** **16 / 16** test files passed, **193 / 193** tests passed.
+- **Live Playwright + Native MySQL Verification:**
+  - Confirmed `/settings` does not render `"Role Permissions & Authority"`.
+  - Registered temporary student with phone `+91 90123 45678` -> confirmed `users.phone = '+91 90123 45678'` in MySQL `civnexa.users` (`id=85`), approved account, logged in, verified `/student/profile` rendered only real DB-backed fields with zero mock strings, and cleaned up temporary user (`0` remaining rows).
+
 > Append new verified tasks, commits, test counts, and live verification notes below as subsequent tasks are completed.
 

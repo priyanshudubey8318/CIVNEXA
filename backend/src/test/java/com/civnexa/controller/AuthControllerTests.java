@@ -230,7 +230,7 @@ public class AuthControllerTests {
 
         String json = "{\"name\":\"Kavya Nair\",\"email\":\"kavya.nair@institution.edu\",\"password\":\"Secur3P@ssword2026\",\"role\":\"STUDENT\",\"institutionalId\":\"22CSE045\",\"departmentId\":"
                 + department.getId()
-                + ",\"dateOfBirth\":\"2004-03-15\",\"securityQuestion\":\"What city were you born in?\",\"securityAnswer\":\"Kochi\"}";
+                + ",\"phone\":\"+91 98111 22334\",\"dateOfBirth\":\"2004-03-15\",\"securityQuestion\":\"What city were you born in?\",\"securityAnswer\":\"Kochi\"}";
 
         mockMvc.perform(post("/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -241,11 +241,13 @@ public class AuthControllerTests {
                 .andExpect(jsonPath("$.data.name", is("Kavya Nair")))
                 .andExpect(jsonPath("$.data.role", is("STUDENT")))
                 .andExpect(jsonPath("$.data.status", is("PENDING_APPROVAL")))
+                .andExpect(jsonPath("$.data.phone", is("+91 98111 22334")))
                 .andExpect(jsonPath("$.data.dateOfBirth", is("2004-03-15")))
                 .andExpect(jsonPath("$.data.securityQuestion", is("What city were you born in?")))
                 .andExpect(jsonPath("$.data.accessToken").doesNotExist());
 
         User saved = userRepository.findByEmailIgnoreCase("kavya.nair@institution.edu").orElseThrow();
+        assertEquals("+91 98111 22334", saved.getPhone());
         assertTrue(passwordEncoder.matches("kochi", saved.getSecurityAnswerHash()));
     }
 

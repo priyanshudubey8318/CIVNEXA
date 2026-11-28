@@ -124,15 +124,18 @@ describe('CIVNEXA FE-5: Role-Specific Dashboards & Student Experience', () => {
   });
 
   describe('2. Student Portal Experience (/student/*)', () => {
-    it('renders Student Profile with academic standing, mentor details, and conduct tabs', async () => {
+    it('renders Student Profile with only real user fields and no hardcoded mock dossier data', async () => {
       const student = MOCK_USERS.find((u) => u.role === 'STUDENT');
       renderWithRole('/student/profile', student);
 
       expect(await screen.findByText('My Student Dossier & Conduct Profile')).toBeDefined();
-      expect(screen.getByText(/Academic & Enrollment Dossier/i)).toBeDefined();
+      expect(screen.getByText(/Institutional & Academic Profile/i)).toBeDefined();
       expect(screen.getAllByText(/Aarav Sharma/i).length).toBeGreaterThan(0);
-      expect(screen.getAllByText(/22CSE041/i).length).toBeGreaterThan(0);
-      expect(screen.getByText(/Assigned Mentorship & Leadership/i)).toBeDefined();
+      expect(screen.queryByText(/22CSE041/i)).toBeNull();
+      expect(screen.queryByText(/Dr\. Arvind Krishna/i)).toBeNull();
+      expect(screen.queryByText(/B\.Tech Program/i)).toBeNull();
+      expect(screen.queryByText(/\+91 98765 43210/i)).toBeNull();
+      expect(screen.queryByText(/Assigned Mentorship & Leadership/i)).toBeNull();
 
       // Switch to Case History tab
       const caseHistoryTab = screen.getByText('My Case History');

@@ -746,6 +746,7 @@ describe('CIVNEXA BE-1.3-D Authentication Integration Tests', () => {
       );
 
       expect(screen.getByText('Account Password & Security')).toBeDefined();
+      expect(screen.queryByText(/Role Permissions & Authority/i)).toBeNull();
 
       const currentPass = screen.getByLabelText(/^Current Password/i);
       const newPass = screen.getByLabelText(/^New Password/i);

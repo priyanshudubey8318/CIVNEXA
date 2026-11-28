@@ -278,6 +278,7 @@ public class AuthService {
         user.setCourse(request.getCourse() != null ? request.getCourse().trim() : null);
         user.setSemester(request.getSemester() != null ? request.getSemester().trim() : null);
         user.setSection(request.getSection() != null ? request.getSection().trim() : null);
+        user.setPhone(request.getPhone() != null && !request.getPhone().trim().isEmpty() ? request.getPhone().trim() : null);
 
         // 11. Persist entity, disambiguating any concurrent constraint collisions
         User savedUser;
@@ -1046,6 +1047,7 @@ public class AuthService {
         user.setCourse(request.getCourse() != null ? request.getCourse().trim() : null);
         user.setSemester(request.getSemester() != null ? request.getSemester().trim() : null);
         user.setSection(request.getSection() != null ? request.getSection().trim() : null);
+        user.setPhone(request.getPhone() != null && !request.getPhone().trim().isEmpty() ? request.getPhone().trim() : null);
         user.setPasswordChangeRequired(false);
         if (request.getDateOfBirth() != null) {
             user.setDateOfBirth(request.getDateOfBirth());
@@ -1055,6 +1057,9 @@ public class AuthService {
         }
         if (request.getSecurityAnswer() != null && !request.getSecurityAnswer().trim().isEmpty()) {
             user.setSecurityAnswerHash(passwordEncoder.encode(request.getSecurityAnswer().trim().toLowerCase()));
+        }
+        if (request.getPhone() != null && !request.getPhone().trim().isEmpty()) {
+            user.setPhone(request.getPhone().trim());
         }
 
         User savedUser = userRepository.saveAndFlush(user);
@@ -1252,6 +1257,9 @@ public class AuthService {
         }
         if (request.getSection() != null) {
             user.setSection(request.getSection().trim());
+        }
+        if (request.getPhone() != null) {
+            user.setPhone(request.getPhone().trim().isEmpty() ? null : request.getPhone().trim());
         }
         if (request.getPassword() != null && !request.getPassword().trim().isEmpty()) {
             PasswordValidator.validate(request.getPassword());

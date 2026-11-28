@@ -48,6 +48,12 @@ public class RegisterRequest {
     @Size(max = 100, message = "Course cannot exceed 100 characters")
     private String course;
 
+    @Size(max = 30, message = "Phone number cannot exceed 30 characters")
+    private String phone;
+
+    @Size(max = 30, message = "Phone number cannot exceed 30 characters")
+    private String phoneNumber;
+
     @Size(max = 30, message = "Semester cannot exceed 30 characters")
     private String semester;
 
@@ -249,6 +255,22 @@ public class RegisterRequest {
 
     public void setSecurityAnswer(String securityAnswer) {
         this.securityAnswer = securityAnswer;
+    }
+
+    public String getPhone() {
+        return phone != null ? phone : phoneNumber;
+    }
+
+    public void setPhone(String phone) {
+        this.phone = phone;
+    }
+
+    public String getPhoneNumber() {
+        return phoneNumber;
+    }
+
+    public void setPhoneNumber(String phoneNumber) {
+        this.phoneNumber = phoneNumber;
     }
 
     @Override

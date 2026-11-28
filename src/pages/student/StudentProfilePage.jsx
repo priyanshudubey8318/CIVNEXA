@@ -1,21 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import {
   User,
   GraduationCap,
   ShieldCheck,
-  AlertCircle,
   FileText,
   HeartHandshake,
   Mail,
   Phone,
-  MapPin,
-  Clock,
   Calendar,
-  Award,
-  ChevronRight,
-  Shield,
   LifeBuoy,
   FileQuestion,
   Info,
@@ -27,14 +20,13 @@ import StatusBadge from '../../components/common/StatusBadge';
 import PriorityBadge from '../../components/common/PriorityBadge';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { MOCK_STUDENTS } from '../../constants/studentDirectory';
 import caseService from '../../services/caseService';
 import counselingService from '../../services/counselingService';
 
 /**
  * StudentProfilePage Component (/student/profile)
- * Comprehensive, dignified, student-facing academic dossier, conduct standing,
- * active case timelines, and welfare mentorship history.
+ * Displays strictly database-backed user profile fields, conduct standing,
+ * active case timelines, grievances, and counseling sessions.
  */
 export const StudentProfilePage = () => {
   const { currentUser } = useAuth();
@@ -51,33 +43,21 @@ export const StudentProfilePage = () => {
     const loadProfileData = async () => {
       setIsLoading(true);
       try {
-        // Resolve student record from mock student directory or current logged in persona
-        const matched =
-          MOCK_STUDENTS.find(
-            (s) =>
-              s.email.toLowerCase() === currentUser?.email?.toLowerCase() ||
-              s.name.toLowerCase() === currentUser?.name?.toLowerCase() ||
-              s.rollNo === currentUser?.studentRoll
-          ) || {
-            id: currentUser?.id || 'STU-001',
-            name: currentUser?.name || 'Student Scholar',
-            rollNo: currentUser?.studentRoll || '22CSE041',
-            enrollmentNo: `ENR-2022-${currentUser?.department?.slice(0, 3)?.toUpperCase() || 'CSE'}-0041`,
-            email: currentUser?.email || 'student@civnexa.edu',
-            department: currentUser?.department || 'General',
-            departmentCode: 'CSE',
-            course: 'B.Tech Program',
-            semester: 'Undergraduate Program',
-            section: 'Section A',
-            cgpa: 8.0,
-            hostel: 'Campus Residence Hall',
-            phone: '+91 98765 43210',
-            avatar: currentUser?.avatar || 'ST',
-          };
+        const realStudent = {
+          id: currentUser?.id || '',
+          userReference: currentUser?.userReference || '',
+          name: currentUser?.name || 'Student',
+          rollNo: currentUser?.rollNo || currentUser?.rollNumber || currentUser?.institutionalId || '',
+          email: currentUser?.email || '',
+          department: currentUser?.departmentName || currentUser?.department || '',
+          phone: currentUser?.phone || '',
+          dateOfBirth: currentUser?.dateOfBirth || null,
+          status: currentUser?.status || 'ACTIVE',
+          avatar: currentUser?.avatar || (currentUser?.name ? currentUser.name.substring(0, 2).toUpperCase() : 'ST'),
+        };
 
-        setStudent(matched);
+        setStudent(realStudent);
 
-        // Fetch student's cases
         const casesRes = await caseService.getCases({
           currentUser,
           role: 'STUDENT',
@@ -101,14 +81,8 @@ export const StudentProfilePage = () => {
         setStudentCases(cases);
         setStudentGrievances(grievances);
 
-        // Fetch student counseling referrals
         const referrals = await counselingService.getReferrals({ currentUser });
-        const filteredRefs = referrals.filter(
-          (r) =>
-            r.studentRoll === matched.rollNo ||
-            r.studentName?.toLowerCase() === matched.name?.toLowerCase()
-        );
-        setCounselingRecords(filteredRefs);
+        setCounselingRecords(Array.isArray(referrals) ? referrals : []);
       } catch (err) {
         console.error('Failed to load student profile dossier', err);
         toast.error('Unable to retrieve profile details.');
@@ -120,7 +94,6 @@ export const StudentProfilePage = () => {
     loadProfileData();
   }, [currentUser]);
 
-  // Determine current institutional conduct standing
   const activeSeriousCases = studentCases.filter(
     (c) => (c.status === 'IN_PROGRESS' || c.status === 'UNDER_REVIEW') && c.priority === 'CRITICAL'
   );
@@ -162,7 +135,7 @@ export const StudentProfilePage = () => {
         breadcrumbs={[{ label: 'Student Portal' }, { label: 'My Profile' }]}
         badge={
           <span className="badge bg-light text-dark border px-2.5 py-1" style={{ fontSize: '0.75rem' }}>
-            Roll No: {student?.rollNo || '22CSE041'}
+            Roll No: {student?.rollNo || student?.userReference || 'Not assigned'}
           </span>
         }
         actions={
@@ -235,10 +208,10 @@ export const StudentProfilePage = () => {
         <div className="cx-card-header p-3 border-bottom">
           <Tabs
             tabs={[
-              { id: 'overview', label: 'Student Information & Mentorship' },
+              { id: 'overview', label: 'Student Information' },
               { id: 'cases', label: 'My Case History', count: studentCases.length },
               { id: 'grievances', label: 'My Grievances', count: studentGrievances.length },
-              { id: 'support', label: 'Wellbeing & Mentorship Sessions', count: counselingRecords.length },
+              { id: 'support', label: 'Wellbeing & Counseling Sessions', count: counselingRecords.length },
             ]}
             activeTab={activeTab}
             onChange={setActiveTab}
@@ -246,57 +219,51 @@ export const StudentProfilePage = () => {
         </div>
 
         <div className="cx-card-body p-4">
-          {/* TAB 1: OVERVIEW & MENTORSHIP */}
+          {/* TAB 1: STUDENT INFORMATION */}
           {activeTab === 'overview' && student && (
             <div>
               <div className="row g-4">
-                {/* Personal & Academic Details */}
-                <div className="col-12 col-lg-7">
+                <div className="col-12">
                   <h3 className="h6 fw-bold text-dark mb-3 d-flex align-items-center gap-2">
                     <GraduationCap size={16} className="text-teal" />
-                    <span>Academic & Enrollment Dossier</span>
+                    <span>Institutional & Academic Profile</span>
                   </h3>
 
                   <div className="bg-light p-3 rounded border">
                     <div className="row g-3">
-                      <div className="col-12 col-sm-6">
+                      <div className="col-12 col-sm-6 col-md-4">
                         <span className="text-muted small text-uppercase" style={{ fontSize: '0.68rem' }}>Full Legal Name</span>
                         <div className="fw-semibold text-dark">{student.name}</div>
                       </div>
-                      <div className="col-12 col-sm-6">
+                      <div className="col-12 col-sm-6 col-md-4">
                         <span className="text-muted small text-uppercase" style={{ fontSize: '0.68rem' }}>Roll Number</span>
-                        <div className="fw-bold cx-font-mono text-teal">{student.rollNo}</div>
+                        <div className="fw-bold cx-font-mono text-teal">{student.rollNo || 'Not provided'}</div>
                       </div>
-                      <div className="col-12 col-sm-6">
-                        <span className="text-muted small text-uppercase" style={{ fontSize: '0.68rem' }}>Enrollment Number</span>
-                        <div className="cx-font-mono text-dark">{student.enrollmentNo}</div>
-                      </div>
-                      <div className="col-12 col-sm-6">
+                      <div className="col-12 col-sm-6 col-md-4">
                         <span className="text-muted small text-uppercase" style={{ fontSize: '0.68rem' }}>Academic Department</span>
-                        <div className="fw-semibold text-dark">{student.department}</div>
+                        <div className="fw-semibold text-dark">{student.department || 'Not provided'}</div>
                       </div>
-                      <div className="col-12 col-sm-6">
-                        <span className="text-muted small text-uppercase" style={{ fontSize: '0.68rem' }}>Degree Program & Year</span>
-                        <div className="text-dark">{student.course} — {student.semester}</div>
-                      </div>
-                      <div className="col-12 col-sm-6">
-                        <span className="text-muted small text-uppercase" style={{ fontSize: '0.68rem' }}>Section & Cohort</span>
-                        <div className="text-dark">{student.section}</div>
-                      </div>
-                      <div className="col-12 col-sm-6">
-                        <span className="text-muted small text-uppercase" style={{ fontSize: '0.68rem' }}>Cumulative CGPA</span>
-                        <div className="fw-bold text-dark d-inline-flex align-items-center gap-1.5">
-                          <span>{student.cgpa} / 10.0</span>
-                          <span className="badge bg-success-subtle text-success border border-success-subtle" style={{ fontSize: '0.65rem' }}>
-                            Good Standing
-                          </span>
+                      {student.userReference && (
+                        <div className="col-12 col-sm-6 col-md-4">
+                          <span className="text-muted small text-uppercase" style={{ fontSize: '0.68rem' }}>Institutional Reference</span>
+                          <div className="cx-font-mono text-dark">{student.userReference}</div>
                         </div>
-                      </div>
-                      <div className="col-12 col-sm-6">
-                        <span className="text-muted small text-uppercase" style={{ fontSize: '0.68rem' }}>Hostel / Residence</span>
-                        <div className="text-dark d-flex align-items-center gap-1">
-                          <MapPin size={13} className="text-secondary" />
-                          <span>{student.hostel}</span>
+                      )}
+                      {student.dateOfBirth && (
+                        <div className="col-12 col-sm-6 col-md-4">
+                          <span className="text-muted small text-uppercase" style={{ fontSize: '0.68rem' }}>Date of Birth</span>
+                          <div className="text-dark d-flex align-items-center gap-1.5">
+                            <Calendar size={13} className="text-secondary" />
+                            <span>{student.dateOfBirth}</span>
+                          </div>
+                        </div>
+                      )}
+                      <div className="col-12 col-sm-6 col-md-4">
+                        <span className="text-muted small text-uppercase" style={{ fontSize: '0.68rem' }}>Account & Conduct Standing</span>
+                        <div>
+                          <span className={`badge bg-${conductStanding.variant}-subtle text-${conductStanding.variant} border border-${conductStanding.variant}-subtle`}>
+                            {conductStanding.badge}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -312,78 +279,16 @@ export const StudentProfilePage = () => {
                         <span className="text-muted small text-uppercase" style={{ fontSize: '0.68rem' }}>Institutional Email</span>
                         <div className="text-dark d-flex align-items-center gap-1.5">
                           <Mail size={13} className="text-secondary" />
-                          <span>{student.email}</span>
+                          <span>{student.email || 'Not provided'}</span>
                         </div>
                       </div>
                       <div className="col-12 col-sm-6">
-                        <span className="text-muted small text-uppercase" style={{ fontSize: '0.68rem' }}>Registered Contact</span>
+                        <span className="text-muted small text-uppercase" style={{ fontSize: '0.68rem' }}>Phone Number</span>
                         <div className="text-dark d-flex align-items-center gap-1.5">
                           <Phone size={13} className="text-secondary" />
-                          <span>{student.phone}</span>
+                          <span>{student.phone || 'Not provided'}</span>
                         </div>
                       </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Faculty Mentor & Academic Leadership */}
-                <div className="col-12 col-lg-5">
-                  <h3 className="h6 fw-bold text-dark mb-3 d-flex align-items-center gap-2">
-                    <Award size={16} className="text-teal" />
-                    <span>Assigned Mentorship & Leadership</span>
-                  </h3>
-
-                  <div className="cx-card border mb-3">
-                    <div className="cx-card-body p-3">
-                      <div className="d-flex align-items-center gap-3 mb-2">
-                        <div
-                          className="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold"
-                          style={{ width: '40px', height: '40px', backgroundColor: 'var(--cx-teal-700)', fontSize: '0.9rem' }}
-                        >
-                          AK
-                        </div>
-                        <div>
-                          <div className="fw-bold text-dark">Dr. Arvind Krishna</div>
-                          <span className="badge bg-teal-subtle text-teal border border-teal-subtle" style={{ fontSize: '0.65rem' }}>
-                            Faculty Mentor & Advisor
-                          </span>
-                        </div>
-                      </div>
-                      <p className="text-muted small mb-2" style={{ fontSize: '0.78rem' }}>
-                        Associate Professor, Department of Computer Science & Engineering. Available for academic guidance, personal mentoring, and procedural advisory.
-                      </p>
-                      <div className="text-muted small d-flex flex-column gap-1" style={{ fontSize: '0.75rem' }}>
-                        <span className="d-flex align-items-center gap-1">
-                          <Mail size={12} />
-                          <span>arvind.krishna@civnexa.edu</span>
-                        </span>
-                        <span className="d-flex align-items-center gap-1">
-                          <MapPin size={12} />
-                          <span>Academic Block 3, Room 412 (Hours: Mon-Wed 3-5 PM)</span>
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="cx-card border">
-                    <div className="cx-card-body p-3">
-                      <div className="d-flex align-items-center gap-3 mb-2">
-                        <div
-                          className="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold"
-                          style={{ width: '40px', height: '40px', backgroundColor: '#2563EB', fontSize: '0.9rem' }}
-                        >
-                          RS
-                        </div>
-                        <div>
-                          <div className="fw-bold text-dark">Dr. Rajesh Sharma</div>
-                          <span className="badge bg-primary-subtle text-primary border border-primary-subtle" style={{ fontSize: '0.65rem' }}>
-                            Head of Department (HOD)
-                          </span>
-                        </div>
-                      </div>
-                      <p className="text-muted small mb-0" style={{ fontSize: '0.78rem' }}>
-                        Department of Computer Science & Engineering. Oversees department disciplinary matters, verification, and academic proctoring.
-                      </p>
                     </div>
                   </div>
                 </div>
@@ -442,7 +347,6 @@ export const StudentProfilePage = () => {
                         </div>
                       </div>
 
-                      {/* Transparent Next Steps and Student Rights Notice */}
                       <div className="p-2.5 bg-light rounded mt-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <div className="d-flex align-items-center gap-2 text-muted small" style={{ fontSize: '0.72rem' }}>
                           <Info size={13} className="text-primary" />
@@ -526,12 +430,12 @@ export const StudentProfilePage = () => {
             </div>
           )}
 
-          {/* TAB 4: WELLBEING & MENTORSHIP SESSIONS */}
+          {/* TAB 4: WELLBEING & COUNSELING SESSIONS */}
           {activeTab === 'support' && (
             <div>
               <div className="d-flex align-items-center justify-content-between mb-3">
                 <span className="text-muted small">
-                  Confidential supportive guidance, behavioral reflection, and mentorship history.
+                  Confidential supportive guidance and counseling session history.
                 </span>
                 <Link to="/student/support" className="cx-btn cx-btn-outline cx-btn-sm text-decoration-none">
                   <LifeBuoy size={14} />

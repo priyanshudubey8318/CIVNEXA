@@ -37,6 +37,7 @@ public class UserResponse {
     private String temporaryPassword;
     private LocalDate dateOfBirth;
     private String securityQuestion;
+    private String phone;
 
     public UserResponse() {
     }
@@ -84,6 +85,7 @@ public class UserResponse {
         response.setQrRevoked(user.isQrRevoked());
         response.setDateOfBirth(user.getDateOfBirth());
         response.setSecurityQuestion(user.getSecurityQuestion());
+        response.setPhone(user.getPhone());
 
         return response;
     }
@@ -288,6 +290,14 @@ public class UserResponse {
 
     public void setSecurityQuestion(String securityQuestion) {
         this.securityQuestion = securityQuestion;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
+
+    public void setPhone(String phone) {
+        this.phone = phone;
     }
 
     @Override

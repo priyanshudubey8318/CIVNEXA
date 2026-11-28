@@ -123,7 +123,7 @@ export const SettingsPage = () => {
     <AnimatedPage>
       <PageHeader
         title="System Governance & Settings"
-        subtitle="Manage user profile details, credentials, role permissions, and notification preferences."
+        subtitle="Manage user profile details, credentials, and notification preferences."
         breadcrumbs={[{ label: 'Settings' }]}
       />
 
@@ -179,17 +179,6 @@ export const SettingsPage = () => {
                   Action Required
                 </span>
               )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('roles')}
-              className={`w-100 text-start p-2.5 rounded-2 border-0 d-flex align-items-center gap-2 mb-1 ${
-                activeTab === 'roles' ? 'bg-primary text-white' : 'bg-transparent text-dark'
-              }`}
-              style={{ fontSize: '0.85rem', fontWeight: activeTab === 'roles' ? 700 : 500 }}
-            >
-              <Shield size={16} />
-              <span>Role Permissions & Authority</span>
             </button>
             <button
               type="button"
@@ -425,46 +414,6 @@ export const SettingsPage = () => {
                     )}
                   </button>
                 </form>
-              </div>
-            )}
-
-            {/* TAB: ROLES */}
-            {activeTab === 'roles' && (
-              <div>
-                <h2 className="h6 fw-bold mb-1 text-dark">Institutional Role & Permissions</h2>
-                <p className="text-muted small mb-3">
-                  Your active role is bound to your backend credentials and institutional directory entry.
-                </p>
-                <div className="d-flex flex-column gap-2">
-                  {Object.values(roles).map((r) => {
-                    const isSelected = r.key === (currentUser?.role || currentRole?.key);
-                    return (
-                      <div
-                        key={r.key}
-                        className={`p-3 rounded-2 border d-flex align-items-center justify-content-between ${
-                          isSelected ? 'bg-light border-primary' : 'bg-white'
-                        }`}
-                      >
-                        <div>
-                          <div className="fw-bold small text-dark d-flex align-items-center gap-2">
-                            <span>{r.label}</span>
-                            {isSelected && (
-                              <span className="badge bg-primary text-white" style={{ fontSize: '0.65rem' }}>
-                                Your Active Role
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-muted small" style={{ fontSize: '0.75rem' }}>
-                            {r.description}
-                          </div>
-                        </div>
-                        {isSelected && (
-                          <Check size={16} className="text-primary flex-shrink-0" />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
               </div>
             )}
 
