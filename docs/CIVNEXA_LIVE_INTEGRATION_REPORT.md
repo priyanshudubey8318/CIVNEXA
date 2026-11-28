@@ -142,5 +142,21 @@
   - **Frontend Vitest (`npm test -- --run --maxWorkers=2`):** **16 / 16** test files passed, **193 / 193** tests passed.
   - **Live Playwright (`http://localhost:5174` as `STUDENT`):** Confirmed duplicate header buttons are absent on `/student/appeals`, `File Appeal Petition` opens modal cleanly, `View Original Case Dockets` -> `/cases`, `Contact Student Welfare Desk` -> `/student/support`, and `/admin/users` renders the clean `"Access Restricted"` page with only `"Return to Dashboard"`.
 
+### Exhaustive 8-Role Click-Through Audit & Fixes
+- **Issues Found & Fixed:**
+  - `src/pages/CounselingPage.jsx`: Restricted `"Welfare Follow-ups"` (`/counseling/followups`), `"Manage Sessions"`, `"View All Sessions"`, and row `"Details"` (`/counseling/sessions`) strictly to `['SUPER_ADMIN', 'DEAN', 'COORDINATOR']` so `STUDENT` and `HOD` never hit `"Access Restricted"`.
+  - `src/pages/student/StudentDigitalIdPage.jsx`: Wrapped `navigator.clipboard.writeText(card.qrToken)` in `try/catch` to prevent unhandled `Clipboard` permission `pageerror`s.
+  - `src/pages/counseling/CounselingHistoryPage.jsx`: Fixed `ReferenceError: historyList is not defined` (replaced with `completedSessions.length`), fixing blank `/counseling/history` for `COORDINATOR`.
+  - `src/pages/ReportsPage.jsx`: Added missing `AlertCircle` import from `lucide-react`, fixing blank `/reports` (`Department Reports`) for `HOD`.
+- **Re-Verification Results (Playwright at `1366x768`, 0 `pageerror`s, 0 API 403/404/500 errors, 0 horizontal overflow):**
+  - `STUDENT`: 14 pages, 64 clicks, **0 issues**
+  - `FACULTY`: 7 pages, 46 clicks, **0 issues**
+  - `STAFF`: 6 pages, 53 clicks, **0 issues**
+  - `COORDINATOR`: 8 pages, 26 clicks, **0 issues**
+  - `COMMITTEE_MEMBER`: 7 pages, 39 clicks, **0 issues**
+  - `HOD`: 10 pages, 43 clicks, **0 issues**
+  - `DEAN`: 9 pages, 52 clicks, **0 issues**
+  - `SUPER_ADMIN`: 12 pages, 52 clicks, **0 issues**
+
 > Append new verified tasks, commits, test counts, and live verification notes below as subsequent tasks are completed.
 

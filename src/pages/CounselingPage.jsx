@@ -19,6 +19,7 @@ import counselingService from '../services/counselingService';
 
 export const CounselingPage = () => {
   const { currentUser } = useAuth();
+  const canManageSessions = ['SUPER_ADMIN', 'DEAN', 'COORDINATOR'].includes(currentUser?.role);
   const toast = useToast();
 
   const [referrals, setReferrals] = useState([]);
@@ -67,16 +68,18 @@ export const CounselingPage = () => {
         subtitle="Holistic support, empathetic guidance, and constructive rehabilitation workflows."
         breadcrumbs={[{ label: 'Counseling' }, { label: 'Calendar' }]}
         actions={
-          <div className="d-flex align-items-center gap-2">
-            <Link to="/counseling/followups" className="cx-btn cx-btn-outline">
-              <ClipboardList size={16} />
-              <span>Welfare Follow-ups</span>
-            </Link>
-            <Link to="/counseling/sessions" className="cx-btn cx-btn-teal">
-              <Plus size={16} />
-              <span>Manage Sessions</span>
-            </Link>
-          </div>
+          canManageSessions ? (
+            <div className="d-flex align-items-center gap-2">
+              <Link to="/counseling/followups" className="cx-btn cx-btn-outline">
+                <ClipboardList size={16} />
+                <span>Welfare Follow-ups</span>
+              </Link>
+              <Link to="/counseling/sessions" className="cx-btn cx-btn-teal">
+                <Plus size={16} />
+                <span>Manage Sessions</span>
+              </Link>
+            </div>
+          ) : null
         }
       />
 
@@ -116,13 +119,15 @@ export const CounselingPage = () => {
       <div className="cx-card">
         <div className="cx-card-header d-flex justify-content-between align-items-center">
           <h2 className="h6 mb-0 fw-bold">Upcoming Counseling & Mentorship Appointments</h2>
-          <Link
-            to="/counseling/sessions"
-            className="small text-teal text-decoration-none d-flex align-items-center gap-1 hover-underline"
-          >
-            <span>View All Sessions</span>
-            <ArrowRight size={14} />
-          </Link>
+          {canManageSessions && (
+            <Link
+              to="/counseling/sessions"
+              className="small text-teal text-decoration-none d-flex align-items-center gap-1 hover-underline"
+            >
+              <span>View All Sessions</span>
+              <ArrowRight size={14} />
+            </Link>
+          )}
         </div>
         <div className="cx-card-body p-0">
           {sessions.length === 0 ? (
@@ -155,12 +160,16 @@ export const CounselingPage = () => {
                       <td className="small fw-semibold">{s.time}</td>
                       <td className="small text-muted">{s.room}</td>
                       <td>
-                        <Link
-                          to="/counseling/sessions"
-                          className="cx-btn cx-btn-outline cx-btn-sm"
-                        >
-                          Details
-                        </Link>
+                        {canManageSessions ? (
+                          <Link
+                            to="/counseling/sessions"
+                            className="cx-btn cx-btn-outline cx-btn-sm"
+                          >
+                            Details
+                          </Link>
+                        ) : (
+                          <span className="small text-muted">—</span>
+                        )}
                       </td>
                     </tr>
                   ))}

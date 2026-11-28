@@ -70,7 +70,7 @@ export const CounselingHistoryPage = () => {
         badge={
           <span className="badge bg-secondary-subtle text-secondary border px-2 py-1 d-inline-flex align-items-center gap-1.5">
             <Archive size={13} />
-            <span>{historyList.length} Archived Records</span>
+            <span>{completedSessions.length} Archived Records</span>
           </span>
         }
       />

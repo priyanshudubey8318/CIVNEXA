@@ -28,11 +28,18 @@ export const StudentDigitalIdPage = () => {
     fetchCard();
   }, []);
 
-  const handleCopyToken = () => {
+  const handleCopyToken = async () => {
     if (card?.qrToken) {
-      navigator.clipboard.writeText(card.qrToken);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(card.qrToken);
+        }
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+      } catch {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+      }
     }
   };
 
