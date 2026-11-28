@@ -47,6 +47,7 @@ export const ROLE_NAVIGATION = {
     { id: 'workflows', label: 'Workflow Configuration', path: '/admin/workflows', icon: GitFork },
     { id: 'policies', label: 'Policy Management', path: '/policies', icon: FileText },
     { id: 'reports', label: 'System Reports', path: '/reports', icon: BarChart3 },
+    { id: 'qr-scanner', label: 'QR Scanner', path: '/scanner', icon: Scan },
     { id: 'audit', label: 'System Audit Logs', path: '/admin/audit', icon: History },
     { id: 'settings', label: 'System Governance', path: '/settings', icon: Settings },
   ],
@@ -58,6 +59,7 @@ export const ROLE_NAVIGATION = {
     { id: 'grievances', label: 'Grievance Management', path: '/grievances', icon: ShieldAlert },
     { id: 'escalations', label: 'Proctorial Escalations', path: '/dean/escalations', icon: AlertTriangle },
     { id: 'department-analytics', label: 'Department Analytics', path: '/reports', icon: BarChart3 },
+    { id: 'qr-scanner', label: 'QR Scanner', path: '/scanner', icon: Scan },
     { id: 'reports', label: 'Institutional Reports', path: '/reports', icon: FileText },
   ],
 
@@ -69,6 +71,7 @@ export const ROLE_NAVIGATION = {
     { id: 'verification', label: 'Case Verification', path: '/hod/verification', icon: CheckSquare },
     { id: 'assignment', label: 'Case Assignment', path: '/hod/assignment', icon: UserPlus },
     { id: 'counseling', label: 'Counseling Overview', path: '/counseling', icon: CalendarHeart },
+    { id: 'qr-scanner', label: 'QR Scanner', path: '/scanner', icon: Scan },
     { id: 'reports', label: 'Department Reports', path: '/reports', icon: BarChart3 },
   ],
 
@@ -76,6 +79,7 @@ export const ROLE_NAVIGATION = {
     { id: 'overview', label: 'Faculty Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { id: 'create-incident', label: 'Report Incident', path: '/cases/create', icon: FilePlus },
     { id: 'student-lookup', label: 'Student Lookup', path: '/faculty/students', icon: Search },
+    { id: 'qr-scanner', label: 'QR Scanner', path: '/scanner', icon: Scan },
     { id: 'my-cases', label: 'My Submitted Cases', path: '/cases?tab=submitted', icon: Inbox },
     { id: 'assigned-cases', label: 'Assigned Cases', path: '/cases?tab=assigned', icon: FolderKanban },
   ],
@@ -83,6 +87,7 @@ export const ROLE_NAVIGATION = {
   STAFF: [
     { id: 'overview', label: 'Staff Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { id: 'create-incident', label: 'Report Incident', path: '/cases/create', icon: FilePlus },
+    { id: 'qr-scanner', label: 'QR Scanner', path: '/scanner', icon: Scan },
     { id: 'my-cases', label: 'My Submitted Cases', path: '/cases?tab=submitted', icon: Inbox },
     { id: 'assigned-cases', label: 'Assigned Cases', path: '/cases?tab=assigned', icon: FolderKanban },
   ],
@@ -90,6 +95,7 @@ export const ROLE_NAVIGATION = {
   COORDINATOR: [
     { id: 'overview', label: 'Coordinator Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { id: 'students', label: 'Assigned Students', path: '/coordinator/students', icon: GraduationCap },
+    { id: 'qr-scanner', label: 'QR Scanner', path: '/scanner', icon: Scan },
     { id: 'calendar', label: 'Counseling Calendar', path: '/counseling', icon: Calendar },
     { id: 'sessions', label: 'Counseling Sessions', path: '/counseling/sessions', icon: Clock },
     { id: 'followups', label: 'Welfare Follow-ups', path: '/counseling/followups', icon: ClipboardList },
@@ -101,6 +107,7 @@ export const ROLE_NAVIGATION = {
     { id: 'assigned-cases', label: 'Assigned Cases', path: '/cases?tab=assigned', icon: FolderKanban },
     { id: 'reviews', label: 'Review Queue', path: '/committee/reviews', icon: Scale },
     { id: 'evidence', label: 'Evidence Review', path: '/committee/evidence', icon: Eye },
+    { id: 'qr-scanner', label: 'QR Scanner', path: '/scanner', icon: Scan },
     { id: 'timeline', label: 'Case Timeline', path: '/committee/timeline', icon: Milestone },
   ],
 

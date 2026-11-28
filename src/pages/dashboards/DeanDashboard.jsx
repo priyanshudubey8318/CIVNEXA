@@ -30,10 +30,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import caseService from '../../services/caseService';
 
-export const DeanDashboard = ({
-  onInspectCase = null,
-  onSimulateQr = null,
-}) => {
+export const DeanDashboard = ({ onInspectCase = null }) => {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
@@ -277,17 +274,15 @@ export const DeanDashboard = ({
         ]}
         actions={
           <div className="d-flex align-items-center gap-2">
-            {onSimulateQr && (
-              <button
-                type="button"
-                onClick={onSimulateQr}
-                className="cx-btn cx-btn-outline"
-                title="Verify student credential (QR student verification)"
-              >
-                <QrCode size={16} />
-                <span>Verify QR Credential</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => navigate('/scanner')}
+              className="cx-btn cx-btn-outline"
+              title="Open live QR Scanner to verify student credential"
+            >
+              <QrCode size={16} />
+              <span>Verify QR Credential</span>
+            </button>
             <button
               type="button"
               onClick={() => navigate('/cases/create')}

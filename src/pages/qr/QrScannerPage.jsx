@@ -276,24 +276,27 @@ export const QrScannerPage = () => {
             </div>
 
             <div className="card-body p-4 text-center">
-              {/* HTML5 QR Code Scanner Target Box */}
+              {/* HTML5 QR Code Scanner Target Box (owned exclusively by Html5Qrcode) */}
               <div
-                id="qr-reader-container"
-                className="bg-dark rounded overflow-hidden mx-auto mb-3"
+                className="bg-dark rounded overflow-hidden mx-auto mb-3 position-relative"
                 style={{
                   width: '100%',
                   maxWidth: '400px',
                   minHeight: '280px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
                 }}
               >
+                <div
+                  id="qr-reader-container"
+                  style={{ width: '100%', minHeight: '280px' }}
+                />
                 {!scanning && (
-                  <div className="text-white-50 p-4">
+                  <div
+                    className="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column align-items-center justify-content-center text-white-50 p-4"
+                    style={{ pointerEvents: 'none' }}
+                  >
                     <Camera size={48} className="mb-2 opacity-50" />
                     <div>Camera preview is currently inactive.</div>
-                    <div className="small text-muted mt-1">Click "Start Camera" to enable video scanner.</div>
+                    <div className="small text-muted mt-1">Click "Start Camera Scanner" to enable live video scanner.</div>
                   </div>
                 )}
               </div>

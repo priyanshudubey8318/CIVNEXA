@@ -37,7 +37,6 @@ import FileUploader from '../components/forms/FileUploader';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import caseService from '../services/caseService';
-import { isExplicitMockMode } from '../services/environment';
 import { staggerContainerVariants, staggerItemVariants } from '../animations/motionVariants';
 
 // Role Dashboards (Phase FE-5)
@@ -80,10 +79,6 @@ export const OverviewDemoPage = () => {
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isConfirmDialogOpen, setIsConfirmDialogOpen] = useState(false);
   const [pendingStatusUpdate, setPendingStatusUpdate] = useState(null);
-  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
-  const [qrScannedStudent, setQrScannedStudent] = useState(null);
-  const [qrSearchInput, setQrSearchInput] = useState('');
-  const [qrLookupError, setQrLookupError] = useState('');
 
   const cases = casesData?.items || [];
 
@@ -97,7 +92,6 @@ export const OverviewDemoPage = () => {
         return (
           <DeanDashboard
             onInspectCase={(c) => { setSelectedCase(c); setIsDetailModalOpen(true); }}
-            onSimulateQr={handleSimulateQrScan}
           />
         );
       case 'HOD':
@@ -116,7 +110,6 @@ export const OverviewDemoPage = () => {
         return (
           <DeanDashboard
             onInspectCase={(c) => { setSelectedCase(c); setIsDetailModalOpen(true); }}
-            onSimulateQr={handleSimulateQrScan}
           />
         );
     }
@@ -185,99 +178,6 @@ export const OverviewDemoPage = () => {
     setCurrentPage(1);
     toast.info('Demonstration datasets reset to initial clean state.');
     loadData();
-  };
-
-  // QR scan verification: open live camera scanner in production mode; retain mock modal only in explicit test/mock mode
-  const handleSimulateQrScan = (studentOrEvent = null) => {
-    if (!isExplicitMockMode()) {
-      navigate('/scanner');
-      return;
-    }
-    setIsQrModalOpen(true);
-    setQrLookupError('');
-
-    // If a click event object was passed by onClick, disregard it as a student argument
-    const explicitStudent =
-      studentOrEvent && typeof studentOrEvent.preventDefault !== 'function' && !studentOrEvent.nativeEvent
-        ? studentOrEvent
-        : null;
-
-    const activeCases = cases.length > 0 ? cases : (caseService.getCurrentCasesSync ? caseService.getCurrentCasesSync() : []);
-
-    // Resolve student: explicit argument -> selectedCase student -> first registered case student
-    const studentToVerify =
-      explicitStudent?.student ||
-      (explicitStudent && (explicitStudent.name || explicitStudent.rollNo) ? explicitStudent : null) ||
-      selectedCase?.student ||
-      (activeCases.find((c) => c.student)?.student) ||
-      (activeCases[0]?.student ? activeCases[0].student : null);
-
-    if (studentToVerify && (studentToVerify.name || studentToVerify.rollNo)) {
-      const studentRoll = studentToVerify.rollNo || '22CSE041';
-      const studentName = studentToVerify.name || 'Enrolled Student';
-      const studentDept = studentToVerify.department || 'Academic Department';
-
-      // Dynamically calculate disciplinary status from actual case store
-      const relatedCases = activeCases.filter(
-        (c) => c.student?.rollNo === studentRoll || c.student?.name === studentName
-      );
-
-      const conductStatus =
-        relatedCases.length > 0
-          ? `${relatedCases.length} Registered Incident(s) on file (${relatedCases[0].status || 'Under Review'})`
-          : 'Good Conduct Standing — No disciplinary infractions recorded';
-
-      const lastIncidentSummary =
-        relatedCases.length > 0
-          ? `${relatedCases[0].caseNumber || relatedCases[0].id} (${relatedCases[0].title || relatedCases[0].category || 'Inquiry'})`
-          : 'No recorded incidents';
-
-      const deptCode = studentDept.split(' ').map((w) => w[0]).join('').slice(0, 3).toUpperCase() || 'GEN';
-
-      setQrScannedStudent({
-        id: studentToVerify.id || `STU-${studentRoll}`,
-        name: studentName,
-        rollNo: studentRoll,
-        department: studentDept,
-        academicYear: studentToVerify.year || studentToVerify.course || studentToVerify.semester || 'Undergraduate Standing',
-        status: 'Enrolled — Active Standing',
-        hallTicket: studentToVerify.hallTicket || `HT-2026-${deptCode}-${studentRoll.slice(-3)}`,
-        disciplinaryStatus: conductStatus,
-        lastIncident: lastIncidentSummary,
-        hasInfractions: relatedCases.length > 0,
-      });
-    } else {
-      setQrScannedStudent(null);
-    }
-  };
-
-  const handleManualQrLookup = (query) => {
-    if (!query || !query.trim()) {
-      setQrLookupError('Please enter a student name, roll number, or hall ticket.');
-      return;
-    }
-    const q = query.trim().toLowerCase();
-    const matchedCase = cases.find(
-      (c) =>
-        c.student?.rollNo?.toLowerCase().includes(q) ||
-        c.student?.name?.toLowerCase().includes(q)
-    );
-
-    if (matchedCase && matchedCase.student) {
-      handleSimulateQrScan(matchedCase.student);
-      setQrLookupError('');
-    } else {
-      const rollClean = query.trim().toUpperCase();
-      const syntheticStudent = {
-        id: `STU-${rollClean}`,
-        name: `Student (${rollClean})`,
-        rollNo: rollClean,
-        department: 'Academic Division',
-        year: 'Enrolled Scholar',
-      };
-      handleSimulateQrScan(syntheticStudent);
-      setQrLookupError('');
-    }
   };
 
   // Chart Data preparation
@@ -458,9 +358,9 @@ export const OverviewDemoPage = () => {
               <div className="d-flex align-items-center gap-2">
                 <button
                   type="button"
-                  onClick={handleSimulateQrScan}
+                  onClick={() => navigate('/scanner')}
                   className="cx-btn cx-btn-outline"
-                  title="Verify student credential (QR student verification)"
+                  title="Open live QR Scanner to verify student credential"
                 >
                   <QrCode size={16} />
                   <span>Verify QR Credential</span>
@@ -964,138 +864,6 @@ export const OverviewDemoPage = () => {
         message={`Are you sure you want to transition case ${selectedCase?.caseNumber} to "${pendingStatusUpdate?.newStatusLabel}"? This change will be logged in the audit trail.`}
         confirmLabel="Confirm Transition"
       />
-
-      {/* QR Verification Modal Demo */}
-      <Modal
-        isOpen={isQrModalOpen}
-        onClose={() => setIsQrModalOpen(false)}
-        title="Campus QR Identification & Verification"
-        subtitle="Invigilator & Proctor Rapid Identity Scanner (Demo Simulation)"
-        maxWidth={500}
-        footer={
-          <div className="d-flex justify-content-end w-100">
-            <button
-              type="button"
-              onClick={() => setIsQrModalOpen(false)}
-              className="cx-btn cx-btn-primary cx-btn-sm"
-            >
-              Done
-            </button>
-          </div>
-        }
-      >
-        {qrScannedStudent ? (
-          <div className="d-flex flex-column gap-3 text-center">
-            <div
-              className="mx-auto d-flex align-items-center justify-content-center p-3 rounded-3"
-              style={{
-                width: '120px',
-                height: '120px',
-                backgroundColor: 'var(--cx-slate-100)',
-                border: '2px solid var(--cx-teal-500)',
-              }}
-            >
-              <QrCode size={80} style={{ color: 'var(--cx-navy-900)' }} />
-            </div>
-
-            <div>
-              <span className="badge bg-success mb-1">Identity Verified Against Registry</span>
-              <h3 className="h5 fw-bold text-dark mb-0">{qrScannedStudent.name}</h3>
-              <div className="cx-font-mono text-muted small">{qrScannedStudent.rollNo}</div>
-            </div>
-
-            <div className="text-start p-3 bg-light rounded-3 border small d-flex flex-column gap-1.5">
-              <div>
-                <strong>Department:</strong> {qrScannedStudent.department}
-              </div>
-              <div>
-                <strong>Academic Standing:</strong> {qrScannedStudent.academicYear}
-              </div>
-              <div>
-                <strong>Hall Ticket Ref:</strong>{' '}
-                <span className="cx-font-mono">{qrScannedStudent.hallTicket}</span>
-              </div>
-              <div className={`pt-2 border-top ${qrScannedStudent.hasInfractions ? 'text-danger' : 'text-success'}`}>
-                <strong>Conduct Context:</strong> {qrScannedStudent.disciplinaryStatus}
-              </div>
-              {qrScannedStudent.hasInfractions && (
-                <div className="text-muted small">
-                  <strong>Latest Matter:</strong> {qrScannedStudent.lastIncident}
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setQrScannedStudent(null)}
-              className="cx-btn cx-btn-outline cx-btn-sm align-self-center mt-1"
-            >
-              Lookup Another Credential
-            </button>
-          </div>
-        ) : (
-          <div className="d-flex flex-column gap-3">
-            <div className="text-center p-3 bg-light rounded-3 border">
-              <QrCode size={48} className="text-teal mb-2 mx-auto d-block" style={{ color: 'var(--cx-teal-600)' }} />
-              <div className="fw-semibold text-dark mb-1">Live Institutional Credential Verification</div>
-              <div className="text-muted small">
-                Scan student identification credential or query active institutional registry by roll number.
-              </div>
-            </div>
-
-            <div className="d-flex flex-column gap-2">
-              <label htmlFor="qr-lookup-input" className="form-label small fw-semibold text-muted mb-0">
-                Student Roll Number or Name
-              </label>
-              <div className="d-flex gap-2">
-                <input
-                  id="qr-lookup-input"
-                  type="text"
-                  className="form-control form-control-sm"
-                  placeholder="e.g. 22CSE041 or student name"
-                  value={qrSearchInput}
-                  onChange={(e) => {
-                    setQrSearchInput(e.target.value);
-                    if (qrLookupError) setQrLookupError('');
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleManualQrLookup(qrSearchInput);
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => handleManualQrLookup(qrSearchInput)}
-                  className="cx-btn cx-btn-teal cx-btn-sm text-nowrap"
-                >
-                  Verify Credential
-                </button>
-              </div>
-              {qrLookupError && <div className="text-danger small">{qrLookupError}</div>}
-            </div>
-
-            {cases.length > 0 && (
-              <div className="pt-2 border-top">
-                <div className="small text-muted fw-semibold mb-2">Registered Students in Active Registry:</div>
-                <div className="d-flex flex-wrap gap-1.5">
-                  {cases.slice(0, 4).map((c) => (
-                    <button
-                      key={c.id || c.caseNumber}
-                      type="button"
-                      onClick={() => handleSimulateQrScan(c.student)}
-                      className="cx-btn cx-btn-outline cx-btn-sm py-1 px-2 text-start font-monospace small"
-                    >
-                      {c.student?.rollNo || c.caseNumber} ({c.student?.name?.split(' ')[0] || 'Student'})
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </Modal>
     </AnimatedPage>
   );
 };

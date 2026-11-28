@@ -114,19 +114,13 @@ describe('Core FE-1 Interactions & Component Verification', () => {
     caseService.resetMockData();
   });
 
-  it('opens QR verification modal demo', async () => {
+  it('navigates to live QR scanner when clicking Verify QR Credential', async () => {
     renderApp('/dashboard');
-    const qrBtn = await screen.findByTitle(/QR student verification/i);
+    const qrBtn = await screen.findByTitle(/Open live QR Scanner/i);
     fireEvent.click(qrBtn);
 
-    expect(await screen.findByText(/Campus QR Identification & Verification/i)).toBeDefined();
-    expect(screen.getByText(/Identity Verified Against Registry/i)).toBeDefined();
-
-    // Close
-    fireEvent.click(screen.getByText('Done'));
-    await waitFor(() => {
-      expect(screen.queryByText(/Identity Verified Against Registry/i)).toBeNull();
-    });
+    expect(await screen.findByText(/Institutional QR Scanner/i)).toBeDefined();
+    expect(screen.getByRole('button', { name: /Start Camera Scanner/i })).toBeDefined();
   });
 
   it('displays active institutional role badge in topbar', async () => {

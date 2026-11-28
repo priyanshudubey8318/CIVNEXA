@@ -28,7 +28,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import caseService from '../services/caseService';
 import adminService from '../services/adminService';
-import { searchStudents, MOCK_STUDENTS } from '../constants/studentDirectory';
+import { searchStudents } from '../constants/studentDirectory';
 import { CASE_CATEGORIES } from '../constants/caseConfig';
 import AiComplaintClassifier from '../components/ai/AiComplaintClassifier';
 
@@ -45,7 +45,6 @@ export const CaseCreatePage = () => {
   const [studentSearchQuery, setStudentSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [selectedStudent, setSelectedStudent] = useState(null);
-  const [isQrScanning, setIsQrScanning] = useState(false);
 
   // Step 2: Incident Form State
   const [categoryKey, setCategoryKey] = useState('DISCIPLINE');
@@ -168,29 +167,6 @@ export const CaseCreatePage = () => {
         setSelectedDepartmentId(String(matched.id));
       }
     }
-  };
-
-  const handleQrMockScan = () => {
-    setIsQrScanning(true);
-    setTimeout(async () => {
-      let targetStudent = null;
-      try {
-        const activeCases = await caseService.getCases({});
-        if (activeCases && activeCases.length > 0 && activeCases[0].student) {
-          targetStudent = activeCases[0].student;
-        }
-      } catch (e) {
-        // Fallback
-      }
-      if (!targetStudent && MOCK_STUDENTS && MOCK_STUDENTS.length > 0) {
-        targetStudent = MOCK_STUDENTS[0];
-      }
-      if (targetStudent) {
-        setSelectedStudent(targetStudent);
-        toast.success(`QR ID verified: ${targetStudent.name} (${targetStudent.rollNo})`);
-      }
-      setIsQrScanning(false);
-    }, 600);
   };
 
   // Step validation
@@ -383,13 +359,12 @@ export const CaseCreatePage = () => {
               </div>
               <button
                 type="button"
-                onClick={handleQrMockScan}
-                disabled={isQrScanning}
+                onClick={() => navigate('/scanner')}
                 className="cx-btn cx-btn-outline d-flex align-items-center gap-1.5"
-                title="Simulate scanning physical university ID QR code"
+                title="Open live QR Scanner to verify student digital ID"
               >
                 <QrCode size={16} />
-                <span>{isQrScanning ? 'Scanning...' : 'Scan Student QR'}</span>
+                <span>Scan Student QR</span>
               </button>
             </div>
 

@@ -30,15 +30,17 @@ describe('FE-2 Role Navigation Configuration & Route Guards', () => {
   });
 
   it('verifies all 8 roles have exact defined navigation specifications', () => {
-    expect(ROLE_NAVIGATION.SUPER_ADMIN.length).toBe(10);
-    expect(ROLE_NAVIGATION.DEAN.length).toBe(7);
-    expect(ROLE_NAVIGATION.HOD.length).toBe(8);
-    expect(ROLE_NAVIGATION.FACULTY.length).toBe(5);
-    expect(ROLE_NAVIGATION.STAFF.length).toBe(4);
-    expect(ROLE_NAVIGATION.COORDINATOR.length).toBe(6);
-    expect(ROLE_NAVIGATION.COMMITTEE_MEMBER.length).toBe(5);
+    expect(ROLE_NAVIGATION.SUPER_ADMIN.length).toBe(11);
+    expect(ROLE_NAVIGATION.DEAN.length).toBe(8);
+    expect(ROLE_NAVIGATION.HOD.length).toBe(9);
+    expect(ROLE_NAVIGATION.FACULTY.length).toBe(6);
+    expect(ROLE_NAVIGATION.STAFF.length).toBe(5);
+    expect(ROLE_NAVIGATION.COORDINATOR.length).toBe(7);
+    expect(ROLE_NAVIGATION.COMMITTEE_MEMBER.length).toBe(6);
     expect(ROLE_NAVIGATION.STUDENT.length).toBe(13);
     expect(ROLE_NAVIGATION.STUDENT.map((i) => i.path)).toContain('/student/digital-id');
+    expect(ROLE_NAVIGATION.DEAN.map((i) => i.path)).toContain('/scanner');
+    expect(ROLE_NAVIGATION.FACULTY.map((i) => i.path)).toContain('/scanner');
 
     // Verify key paths exist
     expect(ROLE_NAVIGATION.SUPER_ADMIN.map((i) => i.path)).toContain('/admin/users');
