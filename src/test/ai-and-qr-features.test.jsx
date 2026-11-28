@@ -1,15 +1,17 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from '../context/AuthContext';
 import { ToastProvider } from '../context/ToastContext';
 import StudentDigitalIdPage from '../pages/student/StudentDigitalIdPage';
 import QrScannerPage from '../pages/qr/QrScannerPage';
+import CaseCreatePage from '../pages/CaseCreatePage';
 import AiAssistantPage from '../pages/ai/AiAssistantPage';
 import AiComplaintClassifier from '../components/ai/AiComplaintClassifier';
 import { qrService } from '../services/qrService';
 import { aiService } from '../services/aiService';
+import adminService from '../services/adminService';
 
 const qrMocks = vi.hoisted(() => ({
   start: vi.fn(),
@@ -298,6 +300,129 @@ describe('CIVNEXA AI Intelligence & Real QR Scanner Components', () => {
           suggestedPriority: 'HIGH',
         })
       );
+    });
+  });
+
+  // 5. QR-to-Incident Auto-Fill in CaseCreatePage
+  describe('QR-to-Incident Auto-Fill (/cases/create)', () => {
+    it('auto-fills Step 1 & Step 2 from Scan Student QR modal and stops camera on close', async () => {
+      vi.spyOn(adminService, 'fetchDepartments').mockResolvedValueOnce([
+        { id: 1, code: 'MCA', name: 'MCA', status: 'ACTIVE' },
+        { id: 2, code: 'CSE', name: 'Computer Science & Engineering', status: 'ACTIVE' },
+      ]);
+
+      qrMocks.scanFile.mockResolvedValueOnce('DIGI-STU-AUTOFILL-1');
+      qrService.verifyStudentQr.mockResolvedValueOnce({
+        valid: true,
+        studentId: 77,
+        userReference: 'STU-2026-77001',
+        studentName: 'Riya Deshmukh',
+        rollNumber: '2026-CSE-077',
+        enrollmentNumber: 'ENR-2026-77',
+        email: 'riya.deshmukh@civnexa.edu',
+        departmentId: 2,
+        departmentCode: 'CSE',
+        department: 'Computer Science & Engineering',
+        role: 'STUDENT',
+        status: 'ACTIVE',
+        conductStanding: 'Good Standing (No Recorded Incidents)',
+        activeCasesCount: 0,
+        message: 'Student identity successfully verified and authenticated.',
+      });
+
+      const originalMediaStreamTrack = globalThis.MediaStreamTrack;
+      globalThis.MediaStreamTrack = function () {};
+      if (!navigator.mediaDevices) {
+        Object.defineProperty(navigator, 'mediaDevices', { value: {}, configurable: true });
+      }
+
+      renderWithProviders(<CaseCreatePage />);
+
+      // Open QR scanner modal
+      fireEvent.click(screen.getByRole('button', { name: /Scan Student QR/i }));
+      expect(await screen.findByText('Scan Student Digital ID QR')).toBeDefined();
+
+      // Start camera then close modal to verify cleanup
+      qrMocks.start.mockResolvedValueOnce(undefined);
+      fireEvent.click(screen.getByRole('button', { name: /Start Camera Scanner/i }));
+      await waitFor(() => {
+        expect(qrMocks.start).toHaveBeenCalled();
+      });
+      const stopBeforeClose = qrMocks.stop.mock.calls.length;
+      fireEvent.click(screen.getByRole('button', { name: /Cancel/i }));
+      await waitFor(() => {
+        expect(qrMocks.stop.mock.calls.length).toBeGreaterThan(stopBeforeClose);
+      });
+
+      // Reopen and scan QR image file
+      fireEvent.click(screen.getByRole('button', { name: /Scan Student QR/i }));
+      const fileInput = await screen.findByLabelText(/Upload Student QR Image/i);
+      const fakeFile = new File(['qr-img'], 'riya-qr.png', { type: 'image/png' });
+      fireEvent.change(fileInput, { target: { files: [fakeFile] } });
+
+      // Step 1 displays verified student details
+      expect(await screen.findByText('Riya Deshmukh')).toBeDefined();
+      expect(screen.getByText('2026-CSE-077')).toBeDefined();
+
+      // Advance to Step 2 and verify department is pre-selected to CSE (id: 2)
+      fireEvent.click(screen.getByRole('button', { name: /Continue/i }));
+      const deptSelect = await screen.findByLabelText(/Academic Department/i);
+      expect(deptSelect.value).toBe('2');
+
+      globalThis.MediaStreamTrack = originalMediaStreamTrack;
+    });
+
+    it('navigates from /scanner "Report Incident for this Student" and auto-fills /cases/create', async () => {
+      vi.spyOn(adminService, 'fetchDepartments').mockResolvedValueOnce([
+        { id: 1, code: 'MCA', name: 'MCA', status: 'ACTIVE' },
+        { id: 2, code: 'CSE', name: 'Computer Science & Engineering', status: 'ACTIVE' },
+      ]);
+      qrService.verifyStudentQr.mockResolvedValueOnce({
+        valid: true,
+        studentId: 88,
+        userReference: 'STU-2026-88001',
+        studentName: 'Kabir Verma',
+        rollNumber: '2026-CSE-088',
+        departmentId: 2,
+        departmentCode: 'CSE',
+        department: 'Computer Science & Engineering',
+        role: 'STUDENT',
+        status: 'ACTIVE',
+        conductStanding: 'Good Standing (No Recorded Incidents)',
+        activeCasesCount: 0,
+        message: 'Student identity successfully verified and authenticated.',
+      });
+
+      window.sessionStorage.setItem('civnexa_auth_session', 'active');
+      window.sessionStorage.setItem('civnexa_current_user', JSON.stringify(mockStudent));
+
+      render(
+        <MemoryRouter initialEntries={['/scanner']}>
+          <AuthProvider defaultAuthenticated={true}>
+            <ToastProvider>
+              <Routes>
+                <Route path="/scanner" element={<QrScannerPage />} />
+                <Route path="/cases/create" element={<CaseCreatePage />} />
+              </Routes>
+            </ToastProvider>
+          </AuthProvider>
+        </MemoryRouter>
+      );
+
+      fireEvent.change(screen.getByPlaceholderText(/e\.g\. DIGI-STU-/i), {
+        target: { value: 'DIGI-STU-KABIR88' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Verify Token/i }));
+
+      const reportBtn = await screen.findByRole('button', { name: /Report Incident for this Student/i });
+      fireEvent.click(reportBtn);
+
+      expect(await screen.findByText('Kabir Verma')).toBeDefined();
+      expect(screen.getByText('2026-CSE-088')).toBeDefined();
+
+      fireEvent.click(screen.getByRole('button', { name: /Continue/i }));
+      const deptSelect = await screen.findByLabelText(/Academic Department/i);
+      expect(deptSelect.value).toBe('2');
     });
   });
 });

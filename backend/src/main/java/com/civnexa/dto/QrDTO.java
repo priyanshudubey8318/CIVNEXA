@@ -41,10 +41,17 @@ public class QrDTO {
 
     public static class StudentIdVerificationResponse {
         private boolean valid;
+        private Long studentId;
         private String userReference;
         private String studentName;
         private String rollNumber;
+        private String enrollmentNumber;
+        private String email;
+        private Long departmentId;
+        private String departmentCode;
         private String department;
+        private String course;
+        private String semester;
         private String role;
         private String status;
         private String photoUrl;
@@ -57,14 +64,28 @@ public class QrDTO {
 
         public boolean isValid() { return valid; }
         public void setValid(boolean valid) { this.valid = valid; }
+        public Long getStudentId() { return studentId; }
+        public void setStudentId(Long studentId) { this.studentId = studentId; }
         public String getUserReference() { return userReference; }
         public void setUserReference(String userReference) { this.userReference = userReference; }
         public String getStudentName() { return studentName; }
         public void setStudentName(String studentName) { this.studentName = studentName; }
         public String getRollNumber() { return rollNumber; }
         public void setRollNumber(String rollNumber) { this.rollNumber = rollNumber; }
+        public String getEnrollmentNumber() { return enrollmentNumber; }
+        public void setEnrollmentNumber(String enrollmentNumber) { this.enrollmentNumber = enrollmentNumber; }
+        public String getEmail() { return email; }
+        public void setEmail(String email) { this.email = email; }
+        public Long getDepartmentId() { return departmentId; }
+        public void setDepartmentId(Long departmentId) { this.departmentId = departmentId; }
+        public String getDepartmentCode() { return departmentCode; }
+        public void setDepartmentCode(String departmentCode) { this.departmentCode = departmentCode; }
         public String getDepartment() { return department; }
         public void setDepartment(String department) { this.department = department; }
+        public String getCourse() { return course; }
+        public void setCourse(String course) { this.course = course; }
+        public String getSemester() { return semester; }
+        public void setSemester(String semester) { this.semester = semester; }
         public String getRole() { return role; }
         public void setRole(String role) { this.role = role; }
         public String getStatus() { return status; }

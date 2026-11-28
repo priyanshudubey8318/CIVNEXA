@@ -144,10 +144,21 @@ public class QrService {
                     : "Good Standing (" + studentCases.size() + " Resolved Record(s))");
 
         resp.setValid(true);
+        resp.setStudentId(user.getId());
         resp.setUserReference(user.getUserReference());
         resp.setStudentName(user.getName());
         resp.setRollNumber(user.getRollNumber());
-        resp.setDepartment(user.getDepartment() != null ? user.getDepartment().getName() : "Institutional Scholar");
+        resp.setEnrollmentNumber(user.getEnrollmentNumber());
+        resp.setEmail(user.getEmail());
+        if (user.getDepartment() != null) {
+            resp.setDepartmentId(user.getDepartment().getId());
+            resp.setDepartmentCode(user.getDepartment().getCode());
+            resp.setDepartment(user.getDepartment().getName());
+        } else {
+            resp.setDepartment("Institutional Scholar");
+        }
+        resp.setCourse(user.getCourse());
+        resp.setSemester(user.getSemester());
         resp.setRole(user.getRole() != null ? user.getRole().name() : "STUDENT");
         resp.setStatus(user.getStatus());
         resp.setPhotoUrl("/api/v1/users/" + user.getId() + "/photo");

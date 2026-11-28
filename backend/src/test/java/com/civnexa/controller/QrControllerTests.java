@@ -103,8 +103,10 @@ public class QrControllerTests {
                 .andExpect(jsonPath("$.success", equalTo(true)))
                 .andExpect(jsonPath("$.data.valid", equalTo(true)))
                 .andExpect(jsonPath("$.data.studentName", equalTo("Meera Krishnan")))
+                .andExpect(jsonPath("$.data.studentId", equalTo(studentUser.getId().intValue())))
                 .andExpect(jsonPath("$.data.rollNumber", equalTo("2026-CS-101")))
                 .andExpect(jsonPath("$.data.department", equalTo("Computer Science")))
+                .andExpect(jsonPath("$.data.departmentCode", equalTo("QR_DEPT")))
                 .andExpect(jsonPath("$.data.status", equalTo("ACTIVE")))
                 .andExpect(jsonPath("$.data.conductStanding", containsString("Good Standing")));
     }

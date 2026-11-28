@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   UserCheck,
@@ -31,9 +31,29 @@ import adminService from '../services/adminService';
 import { searchStudents } from '../constants/studentDirectory';
 import { CASE_CATEGORIES } from '../constants/caseConfig';
 import AiComplaintClassifier from '../components/ai/AiComplaintClassifier';
+import QrScannerModal from '../components/qr/QrScannerModal';
+
+const mapVerifiedStudentToSelection = (data) => ({
+  id: data.studentId || data.userReference || `STU-${data.rollNumber}`,
+  numericId: data.studentId || null,
+  userReference: data.userReference,
+  name: data.studentName || data.name,
+  rollNo: data.rollNumber || data.rollNo || 'N/A',
+  enrollmentNo: data.enrollmentNumber || data.userReference || 'N/A',
+  email: data.email || '',
+  department: data.department || 'General',
+  departmentId: data.departmentId || null,
+  departmentCode: data.departmentCode || '',
+  course: data.course || 'Undergraduate Program',
+  semester: data.semester || 'Current Semester',
+  conductStanding: data.conductStanding || '',
+  avatar: (data.studentName || data.name || 'ST').substring(0, 2).toUpperCase(),
+  verifiedViaQr: true,
+});
 
 export const CaseCreatePage = () => {
   const navigate = useNavigate();
+  const routerLocation = useLocation();
   const { currentUser } = useAuth();
   const toast = useToast();
 
@@ -45,6 +65,7 @@ export const CaseCreatePage = () => {
   const [studentSearchQuery, setStudentSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [selectedStudent, setSelectedStudent] = useState(null);
+  const [isQrScannerOpen, setIsQrScannerOpen] = useState(false);
 
   // Step 2: Incident Form State
   const [categoryKey, setCategoryKey] = useState('DISCIPLINE');
@@ -72,7 +93,7 @@ export const CaseCreatePage = () => {
         if (!isMounted) return;
         const active = (Array.isArray(list) ? list : []).filter((d) => d.status === 'ACTIVE');
         setDepartments(active);
-        if (active.length > 0 && !selectedDepartmentId) {
+        if (active.length > 0 && !selectedDepartmentId && !routerLocation.state?.verifiedStudent) {
           setSelectedDepartmentId(String(active[0].id));
         }
       } catch (err) {
@@ -86,6 +107,36 @@ export const CaseCreatePage = () => {
       isMounted = false;
     };
   }, []);
+
+  // Auto-fill verified student when navigated from /scanner with location.state.verifiedStudent
+  useEffect(() => {
+    const verified = routerLocation.state?.verifiedStudent;
+    if (verified && verified.valid) {
+      const mapped = mapVerifiedStudentToSelection(verified);
+      setSelectedStudent(mapped);
+      setErrors((prev) => ({ ...prev, student: null }));
+    }
+  }, [routerLocation.state]);
+
+  // Keep Step 2 department synchronized whenever selectedStudent or active departments load
+  useEffect(() => {
+    if (!selectedStudent || departments.length === 0) return;
+    const stuDept = (selectedStudent.department || '').toLowerCase();
+    const stuDeptCode = (selectedStudent.departmentCode || '').toLowerCase();
+    const matched = departments.find(
+      (d) =>
+        (selectedStudent.departmentId &&
+          (String(d.id) === String(selectedStudent.departmentId) ||
+            String(d.numericId) === String(selectedStudent.departmentId))) ||
+        (stuDeptCode && d.code?.toLowerCase() === stuDeptCode) ||
+        (stuDept && (d.name?.toLowerCase() === stuDept || d.code?.toLowerCase() === stuDept))
+    );
+    if (matched) {
+      setSelectedDepartmentId(String(matched.id));
+    } else if (!selectedDepartmentId && departments.length > 0) {
+      setSelectedDepartmentId(String(departments[0].id));
+    }
+  }, [selectedStudent, departments]);
 
   const handleApplyAiSuggestion = (suggestion) => {
     if (!suggestion) return;
@@ -167,6 +218,13 @@ export const CaseCreatePage = () => {
         setSelectedDepartmentId(String(matched.id));
       }
     }
+  };
+
+  const handleQrStudentVerified = (verifiedData) => {
+    const mapped = mapVerifiedStudentToSelection(verifiedData);
+    handleSelectStudent(mapped);
+    setIsQrScannerOpen(false);
+    toast.success(`QR verified: ${mapped.name} (${mapped.rollNo})`);
   };
 
   // Step validation
@@ -359,9 +417,9 @@ export const CaseCreatePage = () => {
               </div>
               <button
                 type="button"
-                onClick={() => navigate('/scanner')}
+                onClick={() => setIsQrScannerOpen(true)}
                 className="cx-btn cx-btn-outline d-flex align-items-center gap-1.5"
-                title="Open live QR Scanner to verify student digital ID"
+                title="Scan student digital ID QR code"
               >
                 <QrCode size={16} />
                 <span>Scan Student QR</span>
@@ -1019,6 +1077,12 @@ export const CaseCreatePage = () => {
           </div>
         )}
       </div>
+
+      <QrScannerModal
+        isOpen={isQrScannerOpen}
+        onClose={() => setIsQrScannerOpen(false)}
+        onStudentVerified={handleQrStudentVerified}
+      />
     </AnimatedPage>
   );
 };

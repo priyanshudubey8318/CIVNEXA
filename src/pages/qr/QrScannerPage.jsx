@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Html5Qrcode } from 'html5-qrcode';
 import { qrService } from '../../services/qrService';
 import {
@@ -38,6 +39,7 @@ function formatCameraError(err) {
 }
 
 export const QrScannerPage = () => {
+  const navigate = useNavigate();
   const [cameras, setCameras] = useState([]);
   const [selectedCameraId, setSelectedCameraId] = useState('');
   const [scanning, setScanning] = useState(false);
@@ -445,6 +447,19 @@ export const QrScannerPage = () => {
                           </span>
                         </div>
                       )}
+                      <div className="mt-3 pt-2 border-top">
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm w-100 d-flex align-items-center justify-content-center gap-1"
+                          onClick={() =>
+                            navigate('/cases/create', {
+                              state: { verifiedStudent: scanResult.data },
+                            })
+                          }
+                        >
+                          Report Incident for this Student <ArrowRight size={14} />
+                        </button>
+                      </div>
                     </div>
                   )}
 
