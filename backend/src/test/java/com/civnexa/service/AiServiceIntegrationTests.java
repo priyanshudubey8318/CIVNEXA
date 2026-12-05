@@ -193,4 +193,51 @@ public class AiServiceIntegrationTests {
         assertThat(saved).isNotNull();
         assertThat(saved.getContent()).contains("Eye protection must be worn");
     }
+
+    @Test
+    @DisplayName("AI Institutional Assistant answers platform tutorial query for how to file a complaint")
+    void testAskAssistant_HowToComplaintTutorial() {
+        AiDTO.AskAssistantRequest request = new AiDTO.AskAssistantRequest();
+        request.setQuestion("tell me about how to complaint");
+
+        AiDTO.AskAssistantResponse response = aiService.askAssistant(request, testUser);
+
+        assertThat(response).isNotNull();
+        assertThat(response.isGrounded()).isTrue();
+        assertThat(response.getAnswer()).contains("Raise a Grievance");
+        assertThat(response.getCitations()).isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("Policy CRUD lifecycle creates, updates, compiles handbook, and deletes policy")
+    void testPolicyCrudAndHandbook() {
+        AiDTO.PolicyUpsertRequest createReq = new AiDTO.PolicyUpsertRequest();
+        createReq.setTitle("Temporary Campus Library Policy");
+        createReq.setCategory("GENERAL_POLICY");
+        createReq.setVersion("v1.1");
+        createReq.setEffectiveDate("2026-12-01");
+        createReq.setSummary("Library silence and device rules.");
+        createReq.setContent("Section 1: Maintain silence in reading rooms.");
+
+        AiDTO.KnowledgeDocumentDTO created = aiService.createPolicy(createReq, adminUser);
+        assertThat(created.getId()).isNotNull();
+        assertThat(created.getTitle()).isEqualTo("Temporary Campus Library Policy");
+
+        AiDTO.PolicyUpsertRequest updateReq = new AiDTO.PolicyUpsertRequest();
+        updateReq.setTitle("Updated Campus Library Policy");
+        updateReq.setCategory("GENERAL_POLICY");
+        updateReq.setVersion("v1.2");
+        updateReq.setEffectiveDate("2026-12-05");
+        updateReq.setContent("Section 1: Maintain silence and return books on time.");
+
+        AiDTO.KnowledgeDocumentDTO updated = aiService.updatePolicy(created.getId(), updateReq, adminUser);
+        assertThat(updated.getTitle()).isEqualTo("Updated Campus Library Policy");
+        assertThat(updated.getVersion()).isEqualTo("v1.2");
+
+        String handbook = aiService.buildCompiledHandbook();
+        assertThat(handbook).contains("Updated Campus Library Policy");
+
+        aiService.deletePolicy(created.getId(), adminUser);
+        assertThat(aiKnowledgeDocumentRepository.findById(created.getId())).isEmpty();
+    }
 }

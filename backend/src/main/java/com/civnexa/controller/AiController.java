@@ -68,15 +68,39 @@ public class AiController {
     }
 
     @PostMapping(value = "/knowledge/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN', 'HOD')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN')")
     public ResponseEntity<ApiResponse<AiDTO.KnowledgeDocumentDTO>> uploadKnowledgeDocument(
             @RequestParam("file") MultipartFile file,
             @RequestParam("title") String title,
             @RequestParam(value = "category", defaultValue = "POLICY") String category,
+            @RequestParam(value = "version", required = false) String version,
+            @RequestParam(value = "effectiveDate", required = false) String effectiveDate,
+            @RequestParam(value = "summary", required = false) String summary,
             @AuthenticationPrincipal CivnexaUserPrincipal principal) {
         User caller = principal != null ? principal.getUser() : null;
-        AiDTO.KnowledgeDocumentDTO dto = aiService.uploadKnowledgeDocument(file, title, category, caller);
+        AiDTO.KnowledgeDocumentDTO dto = aiService.uploadKnowledgeDocument(file, title, category, version, effectiveDate, summary, caller);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(dto, "Knowledge document uploaded and indexed successfully"));
+    }
+
+    @PutMapping("/knowledge/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN')")
+    public ResponseEntity<ApiResponse<AiDTO.KnowledgeDocumentDTO>> updateKnowledgeDocument(
+            @PathVariable Long id,
+            @Valid @RequestBody AiDTO.PolicyUpsertRequest request,
+            @AuthenticationPrincipal CivnexaUserPrincipal principal) {
+        User caller = principal != null ? principal.getUser() : null;
+        AiDTO.KnowledgeDocumentDTO dto = aiService.updatePolicy(id, request, caller);
+        return ResponseEntity.ok(ApiResponse.ok(dto, "Knowledge document updated successfully"));
+    }
+
+    @DeleteMapping("/knowledge/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DEAN')")
+    public ResponseEntity<ApiResponse<Void>> deleteKnowledgeDocument(
+            @PathVariable Long id,
+            @AuthenticationPrincipal CivnexaUserPrincipal principal) {
+        User caller = principal != null ? principal.getUser() : null;
+        aiService.deletePolicy(id, caller);
+        return ResponseEntity.ok(ApiResponse.ok(null, "Knowledge document deleted successfully"));
     }
 }

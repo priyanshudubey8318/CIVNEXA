@@ -1,10 +1,19 @@
 import React from 'react';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthProvider } from '../context/AuthContext';
 import { ToastProvider } from '../context/ToastContext';
 import AppRoutes from '../routes/AppRoutes';
+import { policyService } from '../services/policyService';
+
+vi.mock('../services/policyService', () => ({
+  policyService: {
+    getAllPolicies: vi.fn(),
+    downloadAllHandbooks: vi.fn(),
+    downloadSinglePolicy: vi.fn(),
+  },
+}));
 
 const renderWithProviders = (initialRoute = '/') => {
   return render(
@@ -19,6 +28,21 @@ const renderWithProviders = (initialRoute = '/') => {
 };
 
 describe('Client-Side Routing Verification (FE-1)', () => {
+  beforeEach(() => {
+    policyService.getAllPolicies.mockResolvedValue([
+      {
+        id: 1,
+        documentCode: 'DOC-POLICY-001',
+        title: 'University Student Code of Conduct & Civic Standards',
+        category: 'STUDENT_HANDBOOK',
+        version: 'v4.2',
+        effectiveDate: '2026-08-01',
+        summary: 'Governs academic honesty and personal integrity.',
+        content: 'Full policy text.',
+      },
+    ]);
+  });
+
   it('renders Public Landing Page at root path ("/")', async () => {
     renderWithProviders('/');
     expect(await screen.findByText('A Better Way to Support Campus Communities')).toBeDefined();
@@ -54,7 +78,7 @@ describe('Client-Side Routing Verification (FE-1)', () => {
   it('renders PoliciesPage at "/policies"', async () => {
     renderWithProviders('/policies');
     expect(await screen.findByText('Institutional Policies & Conduct Standards')).toBeDefined();
-    expect(screen.getByText(/University Student Code of Conduct/i)).toBeDefined();
+    expect(await screen.findByText(/University Student Code of Conduct/i)).toBeDefined();
   });
 
   it('renders ReportsPage at "/reports"', async () => {

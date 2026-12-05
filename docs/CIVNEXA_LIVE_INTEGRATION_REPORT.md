@@ -158,5 +158,22 @@
   - `DEAN`: 9 pages, 52 clicks, **0 issues**
   - `SUPER_ADMIN`: 12 pages, 52 clicks, **0 issues**
 
+### Institutional Policies Reader, Handbook Download, Admin Policy CRUD & AI Policy Assistant Fixes
+- **Backend Changes:**
+  - `backend/src/main/resources/db/migration/V9__add_policy_metadata_columns.sql` & `AiKnowledgeDocument.java`: Added `version`, `effective_date`, and `summary` metadata columns (H2 + MySQL 8.0 compatible).
+  - `backend/src/main/java/com/civnexa/controller/PolicyController.java` & `AiController.java`: Added `/api/v1/policies` CRUD (`GET`, `POST`, `PUT`, `DELETE`), `/api/v1/policies/upload`, `/api/v1/policies/handbook/download`, and `/api/v1/policies/{id}/download`, with `SUPER_ADMIN` / `DEAN` `@PreAuthorize` enforcement.
+  - `backend/src/main/java/com/civnexa/service/AiService.java`: Fixed `askAssistant` `@Transactional` (removed `readOnly = true` that blocked `auditService.recordEvent` MySQL writes), added `DOC-GUIDE-001` (`CIVNEXA Platform User Guide & Step-by-Step Tutorials`) seeding, added Policy CRUD & compiled handbook builder, and added `.pdf`/`.txt`/`.md` content extraction on upload.
+  - `backend/src/main/java/com/civnexa/service/ai/RuleBasedAiProvider.java`: Enhanced grounded retrieval with token stemming, synonym expansion, and BM25-style paragraph scoring.
+  - Added JUnit tests in `PolicyControllerTests.java` and `AiServiceIntegrationTests.java`.
+- **Frontend Changes:**
+  - `src/services/policyService.js` & `src/services/aiService.js`: Wired live `/policies` CRUD, `/ai/knowledge` sync, and real `Blob` file downloads.
+  - `src/pages/PoliciesPage.jsx` & `src/routes/AppRoutes.jsx`: Dynamic policy loading, **Policy Document Reader Modal**, real **Download All Handbooks** (`CIVNEXA-Institutional-Policies-Handbook.txt`), and `SUPER_ADMIN`/`DEAN`-only Create/Upload/Edit/Delete controls (also routed at `/admin/policies`).
+  - `src/pages/ai/AiAssistantPage.jsx`: Hid **Upload Policy / Handbook** from `STUDENT`/non-admin roles, added `SUPER_ADMIN`/`DEAN` edit/delete sync on **Active Knowledge Base**, and added quick prompt suggestions.
+  - Added/updated Vitest tests in `src/test/policiesAndAi.test.jsx` and `src/test/routes.test.jsx`.
+- **Verification:**
+  - **Backend Maven (`mvnw.cmd test`):** **265** tests run, **0** failures, **0** errors (**11** skipped MySQL-profile-gated tests).
+  - **Frontend Vitest (`npm test -- --run --maxWorkers=2`):** **17 / 17** test files passed, **196 / 196** tests passed.
+  - **Live Playwright (`1366x768`, 0 `pageerror`s, 0 horizontal overflow):** Verified `STUDENT` Policy Reader modal, `CIVNEXA-Institutional-Policies-Handbook.txt` (7,260 bytes) download, hidden Upload box on `/ai-assistant`, and grounded complaint tutorial response; verified `SUPER_ADMIN` Create -> AI KB sync -> Edit -> Delete lifecycle with 0 leftover MySQL rows.
+
 > Append new verified tasks, commits, test counts, and live verification notes below as subsequent tasks are completed.
 

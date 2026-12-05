@@ -57,4 +57,14 @@ export const aiService = {
     });
     return response.data?.data || response.data;
   },
+
+  async updateKnowledgeDocument(id, data) {
+    const response = await apiClient.put(`/ai/knowledge/${id}`, data);
+    return response.data?.data || response.data;
+  },
+
+  async deleteKnowledgeDocument(id) {
+    const response = await apiClient.delete(`/ai/knowledge/${id}`);
+    return response.data?.data || response.data;
+  },
 };

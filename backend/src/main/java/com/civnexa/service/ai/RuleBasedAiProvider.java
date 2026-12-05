@@ -169,26 +169,44 @@ public class RuleBasedAiProvider implements AiProvider {
             return resp;
         }
 
-        Set<String> queryTerms = extractSignificantWords(question);
+        Set<String> queryTerms = expandQueryTerms(extractNormalizedTerms(question));
         AiKnowledgeDocument bestDoc = null;
         String bestParagraph = null;
-        int maxMatches = 0;
+        double bestScore = 0.0;
+        int bestMatches = 0;
 
         for (AiKnowledgeDocument doc : documents) {
-            String[] paragraphs = doc.getContent().split("\\n\\n+");
-            for (String p : paragraphs) {
-                Set<String> pTerms = extractSignificantWords(p);
+            if (doc.getContent() == null || doc.getContent().isBlank()) continue;
+            Set<String> titleTerms = extractNormalizedTerms((doc.getTitle() != null ? doc.getTitle() : "") + " " + (doc.getCategory() != null ? doc.getCategory() : ""));
+
+            // Split into logical sections/paragraphs separated by blank lines
+            String[] paragraphs = doc.getContent().split("\\r?\\n\\s*\\r?\\n");
+            for (String rawP : paragraphs) {
+                String p = rawP.trim();
+                if (p.isEmpty()) continue;
+
+                Set<String> pTerms = extractNormalizedTerms(p);
                 Set<String> intersection = new HashSet<>(queryTerms);
                 intersection.retainAll(pTerms);
-                if (intersection.size() > maxMatches) {
-                    maxMatches = intersection.size();
+
+                Set<String> titleOverlap = new HashSet<>(queryTerms);
+                titleOverlap.retainAll(titleTerms);
+
+                int matchCount = intersection.size();
+                if (matchCount == 0) continue;
+
+                // BM25-inspired weighted score: paragraph term overlap + title boost + mild length normalization
+                double score = (matchCount * 2.0) + (titleOverlap.size() * 0.75) - (Math.log(Math.max(10, pTerms.size())) * 0.15);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestMatches = matchCount;
                     bestDoc = doc;
-                    bestParagraph = p.trim();
+                    bestParagraph = p;
                 }
             }
         }
 
-        if (bestDoc == null || maxMatches < 2 || bestParagraph == null) {
+        if (bestDoc == null || bestMatches < 1 || bestScore < 2.2 || bestParagraph == null) {
             resp.setGrounded(false);
             resp.setAnswer("This question cannot be answered based on the provided institutional documents. No verified university policy sections directly address this specific inquiry.");
             return resp;
@@ -227,5 +245,60 @@ public class RuleBasedAiProvider implements AiProvider {
         return Arrays.stream(text.toLowerCase().replaceAll("[^a-z0-9\\s]", " ").split("\\s+"))
                 .filter(w -> w.length() > 2 && !stopWords.contains(w))
                 .collect(Collectors.toSet());
+    }
+
+    private Set<String> extractNormalizedTerms(String text) {
+        if (text == null) return Collections.emptySet();
+        Set<String> stopWords = Set.of(
+                "the", "and", "or", "to", "in", "a", "an", "of", "for", "with", "is", "are", "was", "were",
+                "at", "by", "from", "on", "this", "that", "it", "how", "what", "when", "where", "who",
+                "tell", "about", "can", "could", "should", "would", "please", "help", "need", "want"
+        );
+        return Arrays.stream(text.toLowerCase().replaceAll("[^a-z0-9\\s]", " ").split("\\s+"))
+                .filter(w -> w.length() > 1 && !stopWords.contains(w))
+                .map(this::stemToken)
+                .collect(Collectors.toSet());
+    }
+
+    private String stemToken(String token) {
+        if (token.length() > 4 && token.endsWith("ies")) {
+            return token.substring(0, token.length() - 3) + "y";
+        }
+        if (token.length() > 4 && token.endsWith("ing")) {
+            return token.substring(0, token.length() - 3);
+        }
+        if (token.length() > 3 && token.endsWith("ed")) {
+            return token.substring(0, token.length() - 2);
+        }
+        if (token.length() > 3 && token.endsWith("es")) {
+            return token.substring(0, token.length() - 2);
+        }
+        if (token.length() > 3 && token.endsWith("s") && !token.endsWith("ss")) {
+            return token.substring(0, token.length() - 1);
+        }
+        return token;
+    }
+
+    private Set<String> expandQueryTerms(Set<String> baseTerms) {
+        Set<String> expanded = new HashSet<>(baseTerms);
+        if (baseTerms.contains("complaint") || baseTerms.contains("complain") || baseTerms.contains("grievance") || baseTerms.contains("report")) {
+            expanded.addAll(List.of("complaint", "grievance", "file", "raise", "submit", "track"));
+        }
+        if (baseTerms.contains("appeal") || baseTerms.contains("reconsider") || baseTerms.contains("reconsideration")) {
+            expanded.addAll(List.of("appeal", "reconsideration", "lodge", "petition", "14", "15"));
+        }
+        if (baseTerms.contains("counsel") || baseTerms.contains("counseling") || baseTerms.contains("wellbe") || baseTerms.contains("mental") || baseTerms.contains("support")) {
+            expanded.addAll(List.of("counseling", "wellbeing", "session", "request", "support"));
+        }
+        if (baseTerms.contains("password") || baseTerms.contains("forgot") || baseTerms.contains("reset") || baseTerms.contains("login")) {
+            expanded.addAll(List.of("password", "forgot", "reset", "dob", "security", "question"));
+        }
+        if (baseTerms.contains("response") || baseTerms.contains("reply") || baseTerms.contains("case") || baseTerms.contains("defen")) {
+            expanded.addAll(List.of("response", "case", "submit", "statement"));
+        }
+        if (baseTerms.contains("digital") || baseTerms.contains("card") || baseTerms.contains("qr")) {
+            expanded.addAll(List.of("digital", "student", "id", "qr", "card"));
+        }
+        return expanded;
     }
 }

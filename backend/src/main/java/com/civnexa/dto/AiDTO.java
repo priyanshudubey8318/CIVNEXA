@@ -195,9 +195,14 @@ public class AiDTO {
         private String documentCode;
         private String title;
         private String category;
+        private String version;
+        private String effectiveDate;
+        private String summary;
+        private String content;
         private String sourceFilename;
         private String checksumSha256;
         private Instant createdAt;
+        private Instant updatedAt;
 
         public static KnowledgeDocumentDTO fromEntity(AiKnowledgeDocument entity) {
             KnowledgeDocumentDTO dto = new KnowledgeDocumentDTO();
@@ -205,9 +210,19 @@ public class AiDTO {
             dto.setDocumentCode(entity.getDocumentCode());
             dto.setTitle(entity.getTitle());
             dto.setCategory(entity.getCategory());
+            dto.setVersion(entity.getVersion() != null && !entity.getVersion().isBlank() ? entity.getVersion() : "v1.0");
+            dto.setEffectiveDate(entity.getEffectiveDate() != null && !entity.getEffectiveDate().isBlank() ? entity.getEffectiveDate() : "2026-08-01");
+            if (entity.getSummary() != null && !entity.getSummary().isBlank()) {
+                dto.setSummary(entity.getSummary());
+            } else if (entity.getContent() != null) {
+                String clean = entity.getContent().replaceAll("\\s+", " ").trim();
+                dto.setSummary(clean.length() > 180 ? clean.substring(0, 177) + "..." : clean);
+            }
+            dto.setContent(entity.getContent());
             dto.setSourceFilename(entity.getSourceFilename());
             dto.setChecksumSha256(entity.getChecksumSha256());
             dto.setCreatedAt(entity.getCreatedAt());
+            dto.setUpdatedAt(entity.getUpdatedAt());
             return dto;
         }
 
@@ -219,11 +234,56 @@ public class AiDTO {
         public void setTitle(String title) { this.title = title; }
         public String getCategory() { return category; }
         public void setCategory(String category) { this.category = category; }
+        public String getVersion() { return version; }
+        public void setVersion(String version) { this.version = version; }
+        public String getEffectiveDate() { return effectiveDate; }
+        public void setEffectiveDate(String effectiveDate) { this.effectiveDate = effectiveDate; }
+        public String getSummary() { return summary; }
+        public void setSummary(String summary) { this.summary = summary; }
+        public String getContent() { return content; }
+        public void setContent(String content) { this.content = content; }
         public String getSourceFilename() { return sourceFilename; }
         public void setSourceFilename(String sourceFilename) { this.sourceFilename = sourceFilename; }
         public String getChecksumSha256() { return checksumSha256; }
         public void setChecksumSha256(String checksumSha256) { this.checksumSha256 = checksumSha256; }
         public Instant getCreatedAt() { return createdAt; }
         public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+        public Instant getUpdatedAt() { return updatedAt; }
+        public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+    }
+
+    public static class PolicyUpsertRequest {
+        @NotBlank(message = "Policy title is required")
+        @Size(max = 200, message = "Title must be at most 200 characters")
+        private String title;
+
+        @NotBlank(message = "Category is required")
+        @Size(max = 50, message = "Category must be at most 50 characters")
+        private String category;
+
+        @Size(max = 50, message = "Version must be at most 50 characters")
+        private String version;
+
+        @Size(max = 50, message = "Effective date must be at most 50 characters")
+        private String effectiveDate;
+
+        @Size(max = 500, message = "Summary must be at most 500 characters")
+        private String summary;
+
+        @NotBlank(message = "Policy content is required")
+        private String content;
+
+        public String getTitle() { return title; }
+        public void setTitle(String title) { this.title = title; }
+        public String getCategory() { return category; }
+        public void setCategory(String category) { this.category = category; }
+        public String getVersion() { return version; }
+        public void setVersion(String version) { this.version = version; }
+        public String getEffectiveDate() { return effectiveDate; }
+        public void setEffectiveDate(String effectiveDate) { this.effectiveDate = effectiveDate; }
+        public String getSummary() { return summary; }
+        public void setSummary(String summary) { this.summary = summary; }
+        public String getContent() { return content; }
+        public void setContent(String content) { this.content = content; }
     }
 }

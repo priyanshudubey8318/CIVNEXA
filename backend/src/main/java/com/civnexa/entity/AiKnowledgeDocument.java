@@ -32,6 +32,18 @@ public class AiKnowledgeDocument {
     @Column(name = "category", nullable = false, length = 50)
     private String category;
 
+    @Size(max = 50)
+    @Column(name = "version", length = 50)
+    private String version;
+
+    @Size(max = 50)
+    @Column(name = "effective_date", length = 50)
+    private String effectiveDate;
+
+    @Size(max = 500)
+    @Column(name = "summary", length = 500)
+    private String summary;
+
     @NotBlank
     @Column(name = "content", nullable = false, columnDefinition = "TEXT")
     private String content;
@@ -160,6 +172,30 @@ public class AiKnowledgeDocument {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public String getVersion() {
+        return version;
+    }
+
+    public void setVersion(String version) {
+        this.version = version;
+    }
+
+    public String getEffectiveDate() {
+        return effectiveDate;
+    }
+
+    public void setEffectiveDate(String effectiveDate) {
+        this.effectiveDate = effectiveDate;
+    }
+
+    public String getSummary() {
+        return summary;
+    }
+
+    public void setSummary(String summary) {
+        this.summary = summary;
     }
 
     public void setCreatedAt(Instant createdAt) {

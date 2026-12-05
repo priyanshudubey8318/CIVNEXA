@@ -110,6 +110,9 @@ export const AppRoutes = () => {
           <Route element={<RequireRole allowedRoles={ROUTE_PERMISSIONS['/admin/audit']} />}>
             <Route path="admin/audit" element={<AuditLogsPage />} />
           </Route>
+          <Route element={<RequireRole allowedRoles={['SUPER_ADMIN', 'DEAN']} />}>
+            <Route path="admin/policies" element={<PoliciesPage />} />
+          </Route>
 
           {/* Dean / Central Admin Restricted Modules */}
           <Route element={<RequireRole allowedRoles={ROUTE_PERMISSIONS['/dean/verification']} />}>
